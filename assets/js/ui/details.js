@@ -1,0 +1,71 @@
+// Details of the selected node, and the file's issue list.
+
+import { escapeHtml, fmtOffset, fmtInt, hex2, hexN } from '../bytes.js';
+import { nodeStart, nodeSize } from '../node.js';
+
+const MAX_PREVIEW = 16;
+const MAX_RANGES = 8;
+const MAX_ISSUES = 2000;
+const SEV_ICON = { error: '✖', warning: '▲', info: 'ℹ' };
+
+function issueHtml(i) {
+  return `<span class="sev sev-${i.severity}" title="${i.severity}">${SEV_ICON[i.severity]}</span> ${escapeHtml(i.message)}`
+    + (i.spec ? ` <span class="spec">${escapeHtml(i.spec)}</span>` : '');
+}
+
+export function renderDetails(el, node, bytes) {
+  if (!node) { el.innerHTML = '<p class="muted">Nothing selected.</p>'; return; }
+  const rows = [];
+  const size = nodeSize(node);
+  if (node.ranges.length) {
+    rows.push(['Offset', fmtOffset(nodeStart(node))]);
+    rows.push(['Length', `${fmtInt(size)} byte${size === 1 ? '' : 's'}`]);
+  }
+  if (node.ranges.length > 1) {
+    const shown = node.ranges.slice(0, MAX_RANGES).map(([o, l]) => `0x${hexN(o)} +${fmtInt(l)}`).join('<br>');
+    const more = node.ranges.length > MAX_RANGES ? `<br>… ${node.ranges.length - MAX_RANGES} more` : '';
+    rows.push(['Ranges', `${node.ranges.length} pieces<br>${shown}${more}`, true]);
+  }
+  if (node.display !== undefined) rows.push(['Value', escapeHtml(node.display), true]);
+  if (size > 0 && size <= MAX_PREVIEW * 4) {
+    const [o] = node.ranges[0];
+    const n = Math.min(node.ranges[0][1], MAX_PREVIEW);
+    let hex = '';
+    for (let i = 0; i < n; i++) hex += hex2(bytes[o + i]) + ' ';
+    rows.push(['Bytes', `<code>${hex.trim()}${size > n ? ' …' : ''}</code>`, true]);
+  }
+
+  let html = `<h3>${escapeHtml(node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
+  html += '<table class="kv">' + rows.map(([k, v, raw]) => `<tr><th>${k}</th><td>${raw ? v : escapeHtml(v)}</td></tr>`).join('') + '</table>';
+
+  if (node.bits) {
+    html += '<h4>Bits</h4><table class="bits"><tr><th>Bits</th><th>Field</th><th>Value</th><th>Meaning</th></tr>';
+    for (const b of node.bits) {
+      const width = b.msb - b.lsb + 1;
+      const range = width === 1 ? `${b.msb}` : `${b.msb}–${b.lsb}`;
+      html += `<tr><td>${range}</td><td>${escapeHtml(b.name)}</td><td><code>${b.value.toString(2).padStart(width, '0')}</code></td><td>${escapeHtml(b.meaning)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+
+  if (node.issues.length) {
+    html += '<h4>Issues</h4><ul class="issue-list">' + node.issues.map(i => `<li>${issueHtml(i)}</li>`).join('') + '</ul>';
+  }
+  const inner = node.issueCount - node.issues.length;
+  if (inner > 0) html += `<p class="muted">${fmtInt(inner)} more issue(s) inside this item.</p>`;
+  el.innerHTML = html;
+}
+
+export function renderIssues(listEl, countEl, issues, onPick) {
+  const errors = issues.filter(i => i.severity === 'error').length;
+  const warnings = issues.filter(i => i.severity === 'warning').length;
+  countEl.textContent = issues.length ? `${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}` : '';
+  if (!issues.length) { listEl.innerHTML = '<li class="muted">No issues found.</li>'; return; }
+  const shown = issues.slice(0, MAX_ISSUES);
+  listEl.innerHTML = shown.map((i, k) => `<li data-k="${k}"><span class="at">0x${hexN(i.offset)}</span> ${issueHtml(i)}</li>`).join('')
+    + (issues.length > MAX_ISSUES ? `<li class="muted">… and ${fmtInt(issues.length - MAX_ISSUES)} more</li>` : '');
+  listEl.onclick = e => {
+    const li = e.target.closest('[data-k]');
+    if (li) onPick(shown[Number(li.dataset.k)]);
+  };
+}

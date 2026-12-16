@@ -2,11 +2,22 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Launch index.html",
+            "name": "Launch Oggrok (localhost:8000)",
             "type": "firefox",
             "request": "launch",
             "reAttach": true,
-            "file": "${workspaceFolder}/index.html"
+            "url": "http://localhost:8000/index.html",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "serve"
+        },
+        {
+            "name": "Launch tests (localhost:8000)",
+            "type": "firefox",
+            "request": "launch",
+            "reAttach": true,
+            "url": "http://localhost:8000/tests.html",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "serve"
         }
     ]
 }
