@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+
+	<head>
+		<meta charset="utf-8">
+		<title>Oggrok tests</title>
+		<meta http-equiv="Content-Security-Policy" content="
+		script-src 'self';
+		style-src 'self' 'unsafe-inline';
+		default-src 'self'">
+		<style>
+			body { font: 14px/1.5 system-ui, sans-serif; background: #14161b; color: #d6dae2; margin: 2em; }
+			h1 { font-family: ui-monospace, Consolas, monospace; }
+			.pass { color: #5fd48a; } .fail { color: #ff6b6b; } .skip { color: #f2b84b; }
+			li { margin: 0.2em 0; }
+			pre { margin: 0.3em 0 0.8em; color: #ff9b9b; white-space: pre-wrap; }
+		</style>
+		<script type="module" src="./tests/run-browser.js"></script>
+	</head>
+
+	<body>
+		<h1>Oggrok tests</h1>
+		<p id="summary">Running…</p>
+		<ul id="results"></ul>
+	</body>
+
+</html>

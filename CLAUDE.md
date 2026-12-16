@@ -4,30 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Oggrok is a client-side, in-browser file analyser for Ogg Opus files. The user picks (or drags in) audio files; the page plays them and dumps the Ogg page structure. Goal per README: show the full hierarchy — file summary → Ogg pages (headers + lacing values) → segment payloads → Opus packets/frame headers. Currently only Ogg page headers are parsed.
+Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files. It shows a structure tree beside a hex dump: selecting a tree node highlights its bytes, and clicking a byte selects the smallest node that contains it. Files never leave the browser.
 
-**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log.
+**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log. Phase 1 (Ogg layer + UI shell) is done. Phase 2 (OpusHead/OpusTags/TOC, Vorbis headers) is next.
 
-## Build / run / deploy
+## Build / run / test / deploy
 
-- No build step, no package manager, no tests, no linter. Plain HTML + vanilla JS + CSS.
-- Run locally by opening `index.html` in a browser. VS Code launch config (`.vscode/launch.json`) uses the Firefox Debugger extension to launch it.
-- Deployed via GitHub Pages at <https://misterzeus.github.io/Oggrok/>. Pushing to `master` publishes. Jekyll is disabled: there is no `_config.yml`, and `.nojekyll` makes Pages serve the files as they are. `web.config` is an empty IIS stub.
+- No build step and no package manager. Plain HTML + vanilla JS (native ES modules) + CSS.
+- **ES modules do not load from `file://`**, so serve the folder: `python -m http.server 8000`, then open <http://localhost:8000/>. In VS Code, the Firefox launch configs in `.vscode/launch.json` start that server first (task `serve` in `.vscode/tasks.json`).
+- Tests: open <http://localhost:8000/tests.html>. The harness has no dependencies (`tests/harness.js`). Synthetic Ogg pages come from `tests/builder.js`. The reference-file test reads `assets/ehren-paper_lights-96.opus`, which is gitignored (`assets/*.opus`), and is skipped when the file is absent.
+- Deployed via GitHub Pages at <https://misterzeus.github.io/Oggrok/>. Pushing to `master` publishes. Jekyll is disabled (`.nojekyll`). `web.config` is an empty IIS stub.
 
 ## Architecture
 
-- `index.html` — page shell, file picker (`#filePicker`), drop zone (inline `ondrop`/`ondragover` handlers), output list `#list`. Has a strict **Content-Security-Policy meta tag**: scripts/styles only from `'self'` (+ inline), media from `'self' data: blob:`. Any new external resource or media source must be added to the CSP or it will be blocked. CSP violations are reported to report-uri.com.
-- `assets/oggrok.js` — all logic, loaded with `defer`:
-  - `FilePickerHandler` → `loadFiles` renders per-file summary HTML, an `<audio>` element from a blob URL, and a `<div id="header{i}">` container, then calls `loadFile`.
-  - `loadFile` reads the file via `FileReader` as an `ArrayBuffer` → `parseFile`.
-  - `parseFile` loops over Ogg pages using a **module-global cursor `readIndex`** advanced by `readXbytesFromY` / `readBytesTillNext` (scans forward for the next `OggS` capture pattern). Output is appended as `<pre>` blocks via `innerHTML`.
+- `index.html`: page shell. It has a strict **Content-Security-Policy meta tag**: scripts/styles only from `'self'` (+ inline), media from `'self' data: blob:`. Any new external resource, media source or worker must be added to the CSP, or it will be blocked. CSP violations are reported to report-uri.com.
+- `assets/js/`. The parser modules are pure (no DOM), so they also run under Node for ad-hoc checks:
+  - `bytes.js`: `ByteReader` (per-instance cursor, LE ints, BigInt 64-bit), hex/ASCII formatting.
+  - `crc32.js`: Ogg CRC-32 (poly 0x04C11DB7, init 0, unreflected, no final XOR).
+  - `node.js`: the node model `{type, label, ranges: [[offset, length]…], value, display, bits, children, lazy, issues, issueCount}`. `lazy` builds children on first use (`childrenOf`). `findDeepestAt(root, offset, length)` drives hex→tree selection.
+  - `ogg.js`: `parseOgg(bytes)` → `{root, pages, junk, streams, issues}`. `sniff(prefix)` implements the D16 accept check. Pages are located through their segment tables, and the parser resyncs on non-Ogg data or corrupt pages. Packets are reassembled per serial. Streams are grouped into chain links. Validation problems become `issues`, never exceptions.
+  - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes.
+- The tree has two views of the same bytes: *Logical streams* (stream → packets) and *Pages* (page → header fields, segment table, packet pieces). Items are grouped in batches of 100.
 
-## Known quirks (check before assuming code is correct)
+## Conventions
 
-- `parseFile` reads the 27-byte Ogg page header (RFC 3533) via `bytesToUintLE` (little-endian; returns BigInt for the 64-bit granule position). The segment table is not read yet: page data is found by scanning for the next `OggS`, so it currently includes the lacing values.
-- `readIndex` is global, so parsing multiple files concurrently (async `FileReader`) can interfere.
-- Drag-and-drop calls `loadFile` directly, skipping `loadFiles`, so the `header{i}` container it writes into doesn't exist.
-- `loadFile` slices `0..size-1`, dropping the last byte. `IntToHex` calls an undefined `parseHex`.
+- Every node must carry accurate byte `ranges`: hex highlighting and click-to-select depend on them.
+- Attach an issue to the most specific record, with `offset`/`length` and a `spec` reference (e.g. `RFC 3533 §6`). Page issues carry a `field` key so they show on the right header field.
+- Keep per-packet memory small. A 105 MB file has ~456k packets: the parse takes ~1 s and ~134 MB of heap. Packet records share a frozen empty `issues` list until they need one.
 
 ## Reference specs
 

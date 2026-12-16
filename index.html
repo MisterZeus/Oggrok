@@ -3,7 +3,6 @@
 
 	<head>
 		<meta charset="utf-8">
-		<meta http-equiv="X-UA-Compatible" content="IE=edge">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>Oggrok, an Ogg file analyser</title>
 		<meta name="description"
@@ -27,27 +26,66 @@
 		<link href="favicon-16x16.png" rel="icon" type="image/png"
 			sizes="16x16">
 		<link href="site.webmanifest" rel="manifest">
-		<script defer src="./assets/oggrok.js"></script>
+		<script type="module" src="./assets/js/main.js"></script>
 	</head>
 
 	<body>
 		<noscript>
-			This webpage will not work correctly without <a
-				href="https://en.wikipedia.org/wiki/JavaScript">Javascript</a>.
-			Please turn Javascript on in your internet browser.
+			<p class="noscript">Oggrok needs <a
+				href="https://en.wikipedia.org/wiki/JavaScript">JavaScript</a>.
+			Please turn JavaScript on in your browser.</p>
 		</noscript>
-		<h1><abbr title="It groks Ogg.">Oggrok</abbr></h1>
-		<h2>A file analyser specialising in the <a
-				href="https://opus-codec.org/">Ogg Opus</a> format.</h2>
-		<p>Pick some files:
-			<input type="file" title="Pick some files:" id="filePicker"
-				accept="audio/*,.ogg,.opus" multiple>
-		</p>
-		<div id="drop_zone" ondrop="dropHandler(event);"
-			ondragover="dragOverHandler(event);">
-			<p>... or drag some file(s) to this <i>drop zone</i>.</p>
-		</div>
-		<ol id="list" style="word-wrap: break-word; font-family: Consolas"></ol>
+
+		<header class="topbar">
+			<h1><abbr title="It groks Ogg.">Oggrok</abbr></h1>
+			<span class="tagline">A file analyser specialising in <a
+					href="https://opus-codec.org/">Ogg Opus</a>.</span>
+			<label class="btn">Open files…
+				<input type="file" id="filePicker" hidden multiple
+					accept=".opus,.ogg,.oga,audio/ogg,audio/opus">
+			</label>
+			<span class="muted">or drop files anywhere</span>
+			<span id="busy" class="busy" hidden></span>
+		</header>
+
+		<main class="layout">
+			<section class="pane files" aria-label="Files">
+				<h2>Files</h2>
+				<ul id="fileList"></ul>
+				<audio id="player" controls hidden></audio>
+			</section>
+
+			<section class="pane tree" aria-label="Structure">
+				<h2>Structure</h2>
+				<div id="tree" tabindex="0"></div>
+			</section>
+
+			<section class="pane hex" aria-label="Hex">
+				<div class="toolbar">
+					<h2>Hex</h2>
+					<label>Bytes per row <select id="hexWidth"></select></label>
+					<span id="fileInfo" class="muted"></span>
+				</div>
+				<div id="hex" tabindex="0"></div>
+				<div class="welcome">
+					<p>Open or drop an Ogg Opus or Ogg Vorbis file to look inside it.</p>
+					<p class="muted">Everything happens in your browser. Files are not uploaded.</p>
+				</div>
+				<div id="hexStatus" class="statusbar"></div>
+			</section>
+
+			<section class="pane details" aria-label="Details">
+				<h2>Details</h2>
+				<div id="details"></div>
+			</section>
+
+			<section class="pane issues" aria-label="Issues">
+				<h2>Issues <span id="issueCount" class="muted"></span></h2>
+				<ul id="issues"></ul>
+			</section>
+		</main>
+
+		<div class="drop-overlay">Drop Ogg files to add them</div>
 	</body>
 
 </html>

@@ -1,0 +1,116 @@
+// Virtualised, collapsible structure tree.
+
+import { VirtualList } from './vlist.js';
+import { childrenOf, hasChildren, ancestors } from '../node.js';
+import { escapeHtml } from '../bytes.js';
+
+const ROW_HEIGHT = 22;
+const INDENT = 14;
+
+export function worstSeverity(issues) {
+  if (issues.some(i => i.severity === 'error')) return 'error';
+  if (issues.some(i => i.severity === 'warning')) return 'warning';
+  return issues.length ? 'info' : '';
+}
+
+export class TreeView {
+  constructor(el, { onSelect }) {
+    this.el = el;
+    this.onSelect = onSelect;
+    this.root = null;
+    this.flat = [];          // [{node, depth}]
+    this.selected = null;
+    this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
+
+    el.addEventListener('click', e => {
+      const row = e.target.closest('[data-i]');
+      if (!row) return;
+      const { node } = this.flat[Number(row.dataset.i)];
+      if (e.target.closest('.tw')) this.toggle(node);
+      else this.onSelect(node);
+    });
+    el.addEventListener('dblclick', e => {
+      const row = e.target.closest('[data-i]');
+      if (row && !e.target.closest('.tw')) this.toggle(this.flat[Number(row.dataset.i)].node);
+    });
+    el.addEventListener('keydown', e => this.onKey(e));
+  }
+
+  setRoot(root) {
+    this.root = root;
+    this.selected = null;
+    this.el.scrollTop = 0;
+    this.rebuild();
+  }
+
+  rebuild() {
+    this.flat = [];
+    const walk = (node, depth) => {
+      this.flat.push({ node, depth });
+      if (node.expanded) for (const c of childrenOf(node)) walk(c, depth + 1);
+    };
+    if (this.root) walk(this.root, 0);
+    this.list.setCount(this.flat.length);
+  }
+
+  indexOf(node) { return this.flat.findIndex(r => r.node === node); }
+
+  toggle(node) {
+    if (!hasChildren(node)) return;
+    node.expanded = !node.expanded;
+    this.rebuild();
+  }
+
+  /** Marks `node` selected; with reveal, expands its ancestors and scrolls it into view. */
+  select(node, reveal) {
+    this.selected = node;
+    if (reveal) {
+      let changed = false;
+      for (const a of ancestors(node)) if (!a.expanded) { a.expanded = true; changed = true; }
+      if (changed) this.rebuild();
+      const i = this.indexOf(node);
+      if (i >= 0) this.list.scrollToRow(i, 'nearest');
+    }
+    this.list.render();
+  }
+
+  onKey(e) {
+    if (!this.selected) return;
+    const i = this.indexOf(this.selected);
+    if (i < 0) return;
+    const node = this.selected;
+    let target = null;
+    switch (e.key) {
+      case 'ArrowDown': target = this.flat[i + 1]?.node; break;
+      case 'ArrowUp': target = this.flat[i - 1]?.node; break;
+      case 'ArrowRight':
+        if (hasChildren(node) && !node.expanded) { this.toggle(node); e.preventDefault(); return; }
+        target = this.flat[i + 1]?.depth > this.flat[i].depth ? this.flat[i + 1].node : null;
+        break;
+      case 'ArrowLeft':
+        if (node.expanded) { this.toggle(node); e.preventDefault(); return; }
+        target = node.parent;
+        break;
+      case 'Enter': case ' ': this.toggle(node); e.preventDefault(); return;
+      default: return;
+    }
+    e.preventDefault();
+    if (target) this.onSelect(target);
+  }
+
+  renderRows(first, last) {
+    let html = '';
+    for (let i = first; i < last; i++) {
+      const { node, depth } = this.flat[i];
+      const twisty = hasChildren(node) ? (node.expanded ? '▾' : '▸') : '';
+      const sev = worstSeverity(node.issues);
+      const value = node.type === 'field' || node.type === 'lacing'
+        ? `<span class="val">${escapeHtml(node.display ?? '')}</span>` : '';
+      const inner = node.issueCount - node.issues.length;
+      const badge = inner > 0 ? `<span class="badge" title="${inner} issue(s) inside">${inner}</span>` : '';
+      html += `<div class="trow${node === this.selected ? ' selected' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px">`
+        + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${escapeHtml(node.label)}</span>${value}${badge}</div>`;
+    }
+    return html;
+  }
+}

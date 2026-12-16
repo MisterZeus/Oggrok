@@ -28,6 +28,8 @@ Decided in the planning session on 2026-12-16.
 | D16 | Accepted files (2026-12-16) | **Only valid Ogg files containing Opus or Vorbis are accepted.** The picker uses `accept=".opus,.ogg,.oga,audio/ogg,audio/opus"`. Acceptance is decided by **content**, not by MIME type or extension, because browsers often report an empty MIME type for `.opus`. A file is accepted only if it starts with `OggS` and its first BOS packet begins with `OpusHead` or `\x01vorbis`. Rejected files stay in the file list, greyed out, with the reason ("not an Ogg file" or "Ogg, but not Opus or Vorbis"). The `<audio>` player is shown only for accepted files. Vorbis header parsing is covered by D17. |
 | D17 | Vorbis headers (2026-12-16, amends D4 for Vorbis) | **The three Vorbis header packets are parsed** (Vorbis I spec §4.2; comment format §5). The identification and comment headers are decoded fully. The setup header is shown as a labelled byte range with its codebook count only. Its codebooks, floors, residues and modes are not decoded. Vorbis audio packets stay opaque: decoding their mode bits needs the parsed setup header, which is out of scope. Comment parsing is shared with OpusTags. FLAC and other Ogg codecs stay at the Ogg level only. |
 | D18 | First test file (2026-12-16, revised the same day) | **`assets/ehren-paper_lights-96.opus` is the first test file.** It replaces the planned `assets/sound.opus`, which was never present. The expected values for tests are listed under "Reference file" below. |
+| D19 | Test files stay local (2026-12-16) | **Sample audio is not committed.** `assets/*.opus` is gitignored. Tests that need a sample file are skipped when it is missing (for example on GitHub Pages). Ogg behaviour that must always be tested uses synthetic pages from `tests/builder.js`. |
+| D20 | Implementation details settled in Phase 1 (2026-12-16) | (a) **Acceptance (refines D16):** a file is accepted if *any* of its leading BOS packets is Opus or Vorbis, not only the first, so files with an Ogg Skeleton stream first still open. (b) **Tree (realises D10):** the logical view lists streams in BOS order, labelled with their chain link number when the file is chained. This is not a serial → links hierarchy, because chained links normally have different serials. (c) **Hex → tree:** a click selects the *smallest* node containing the byte. On a size tie, a descendant beats its ancestor, and otherwise the logical view beats the physical view. (d) **Lazy nodes:** page children, lacing values and packet groups are built on first expansion or lookup, so the node count stays small for big files. (e) **Resync:** non-Ogg bytes and corrupt pages become "junk" items with an error. A page counts as corrupt when its CRC fails and its length does not lead to another `OggS`, or when its header runs past the end of the file while a valid page follows. |
 
 ### Defaults chosen by Claude (not yet discussed, so challenge them if you disagree)
 
@@ -141,7 +143,7 @@ Every header packet starts with a packet type byte (1, 3 or 5) followed by `vorb
 |----------|----------|
 | Size | 2,629,170 bytes |
 | Pages | 231 (sequence 0–230), all CRCs valid |
-| Logical streams | 1, serial 905075526 (0x35F2B946) |
+| Logical streams | 1, serial 905075526 (0x35F25B46) |
 | Page 0 | offset 0, BOS, granule 0, 1 segment (OpusHead) |
 | Page 1 | offset 47, granule 0, 2 segments (OpusTags) |
 | Page 2 | offset 373, granule 48000, 54 segments (first audio) |
@@ -154,7 +156,10 @@ Every header packet starts with a packet type byte (1, 3 or 5) followed by `vorb
 
 ## Roadmap
 
-### Phase 1: Ogg layer and UI shell (D12)
+### Phase 1: Ogg layer and UI shell (D12): done 2026-12-16
+
+All steps below are implemented. There are 20 tests: 19 synthetic and 1 on the reference file. They pass in Node and in headless Edge. A 105 MB chained file parses in about 1 s with about 134 MB of heap.
+
 1. Refactor into ES modules (D5) and serve locally over HTTP. Update CLAUDE.md run instructions.
 2. Write `ByteReader` with a per-parse cursor. This replaces the global `readIndex`.
 3. Parse Ogg pages from the 27-byte header **and the segment table**. Locate the data from the lacing values, not by scanning for `OggS`. Do resync scanning only on errors.
@@ -179,4 +184,5 @@ This phase also fixes the known quirks: the global `readIndex`, drag-and-drop sk
 
 ## Open questions
 
-- **Test data:** decide whether to commit `assets/ehren-paper_lights-96.opus` (D18). Its licence is CC BY-NC-SA 1.0, which allows redistribution in a non-commercial repo with attribution. It is not gitignored, so `git add .` would pick it up. If it is committed, it probably belongs in `testdata/`. We also need more samples: mono, stereo, multichannel family 1, chained, deliberately corrupted, and at least one Ogg Vorbis file. Generating them with `opusenc`/`oggenc`/`ffmpeg` from a public-domain source keeps licensing simple. Decide whether they are committed to the repo. A gitignored file will 404 if `tests.html` runs on GitHub Pages.
+- **More samples:** we still need local samples for Phase 2: mono, multichannel (mapping family 1), and at least one Ogg Vorbis file. Chained and corrupted cases are covered synthetically. Under D19 these stay local and gitignored (add `assets/*.ogg` to `.gitignore` when a Vorbis sample arrives).
+- **Parsing in a Worker (C3):** a 105 MB file blocks the main thread for about 1 s. That is acceptable for now. Revisit if bigger files matter.
