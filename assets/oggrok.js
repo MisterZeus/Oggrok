@@ -202,6 +202,16 @@ function readBytesTillNext(stringToFind, byteSource) {
   return returnBytes;
 }
 
+// Decode little-endian unsigned integer bytes. Returns a BigInt for fields
+// wider than 4 bytes (e.g. the 64-bit granule position), else a Number.
+function bytesToUintLE(byteArray) {
+  let value = 0n;
+  for (let i = byteArray.length - 1; i >= 0; i--) {
+    value = (value << 8n) | BigInt(byteArray[i]);
+  }
+  return byteArray.length > 4 ? value : Number(value);
+}
+
 const OGGS_BYTES = `OggS`;
 
 function parseFile (fileIndex, bytes) {
@@ -216,13 +226,14 @@ function parseFile (fileIndex, bytes) {
     return;
   }
 
-  const version         = readXbytesFromY( 2, bytes);
-  const typeFlags       = readXbytesFromY( 2, bytes);
-  const granulePosition = readXbytesFromY(16, bytes);
-  const streamSerial    = readXbytesFromY( 8, bytes);
-  const pageNumber      = readXbytesFromY( 8, bytes);
-  const crcChecksum     = readXbytesFromY( 8, bytes);
-  const pageSegments    = readXbytesFromY( 4, bytes);
+  // Ogg page header fields (RFC 3533 section 6), all little-endian
+  const version         = bytesToUintLE(readXbytesFromY(1, bytes));
+  const typeFlags       = bytesToUintLE(readXbytesFromY(1, bytes));
+  const granulePosition = bytesToUintLE(readXbytesFromY(8, bytes));
+  const streamSerial    = bytesToUintLE(readXbytesFromY(4, bytes));
+  const pageNumber      = bytesToUintLE(readXbytesFromY(4, bytes));
+  const crcChecksum     = bytesToUintLE(readXbytesFromY(4, bytes));
+  const pageSegments    = bytesToUintLE(readXbytesFromY(1, bytes));
 
   const pageData = readBytesTillNext(OGGS_BYTES, bytes);
   const pageChars = new TextDecoder().decode(pageData);
@@ -236,10 +247,9 @@ function parseFile (fileIndex, bytes) {
   oggPacketString += `Version: ${version}\n`;
 
   oggPacketString += `Type Flags: ${typeFlags}`;
-  const typeFlagsInt = HexToInt(typeFlags);
-  oggPacketString += (typeFlagsInt & 0x1 ? ` Continued packet` : ` Fresh packet`);
-  oggPacketString += (typeFlagsInt & 0x2 ? `, first page` : ``);
-  oggPacketString += (typeFlagsInt & 0x4 ? `, last page` : ``);
+  oggPacketString += (typeFlags & 0x1 ? ` Continued packet` : ` Fresh packet`);
+  oggPacketString += (typeFlags & 0x2 ? `, first page` : ``);
+  oggPacketString += (typeFlags & 0x4 ? `, last page` : ``);
   oggPacketString += `\n`;
 
   oggPacketString += `Granule Position: ${granulePosition}\n`;
