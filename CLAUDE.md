@@ -6,11 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Oggrok is a client-side, in-browser file analyser for Ogg Opus files. The user picks (or drags in) audio files; the page plays them and dumps the Ogg page structure. Goal per README: show the full hierarchy — file summary → Ogg pages (headers + lacing values) → segment payloads → Opus packets/frame headers. Currently only Ogg page headers are parsed.
 
+**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log.
+
 ## Build / run / deploy
 
 - No build step, no package manager, no tests, no linter. Plain HTML + vanilla JS + CSS.
 - Run locally by opening `index.html` in a browser. VS Code launch config (`.vscode/launch.json`) uses the Firefox Debugger extension to launch it.
-- Deployed via GitHub Pages (Jekyll, `jekyll-theme-hacker` in `_config.yml`) at <https://misterzeus.github.io/Oggrok/> — pushing to `master` publishes. `web.config` is an empty IIS stub.
+- Deployed via GitHub Pages at <https://misterzeus.github.io/Oggrok/>. Pushing to `master` publishes. Jekyll is disabled: there is no `_config.yml`, and `.nojekyll` makes Pages serve the files as they are. `web.config` is an empty IIS stub.
 
 ## Architecture
 
@@ -29,4 +31,4 @@ Oggrok is a client-side, in-browser file analyser for Ogg Opus files. The user p
 
 ## Reference specs
 
-`RFCs/` (untracked, local only) holds RFC 3533 (Ogg framing), RFC 5334 (Ogg media types), RFC 6716 (Opus codec), RFC 7587 (Opus RTP payload), RFC 7845 (Ogg encapsulation for Opus: OpusHead/OpusTags headers, mapping), RFC 8251 (Opus updates), and RFC 8486 (Ambisonics channel mapping families 2/3; updates 7845). Also Xiph pages: `xiph-ogg-framing.html` (page header layout, CRC-32 polynomial 0x04c11db7) and `xiph-vorbis-comment.html` (comment format used by OpusTags).
+`RFCs/` holds the Vorbis I specification (`Vorbis_I_spec.html`, from xiph.org), plus RFC 3533 (Ogg framing), RFC 5334 (Ogg media types), RFC 6716 (Opus codec), RFC 7587 (Opus RTP payload), RFC 7845 (Ogg encapsulation for Opus: OpusHead/OpusTags headers, mapping), RFC 8251 (Opus updates), and RFC 8486 (Ambisonics channel mapping families 2/3; updates 7845). Also Xiph pages: `xiph-ogg-framing.html` (page header layout, CRC-32 polynomial 0x04c11db7) and `xiph-vorbis-comment.html` (comment format used by OpusTags).
