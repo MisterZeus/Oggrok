@@ -84,8 +84,8 @@ test('OpusHead with mapping family 1 (5.1 surround) decodes its channel mapping 
   const table = childrenOf(packet).find(n => n.label === 'Channel mapping table');
   const mapping = table.children.find(n => n.type === 'channelMapping');
   eq(mapping.children.map(n => n.label), [
-    'Output 0: front left', 'Output 1: front center', 'Output 2: front right',
-    'Output 3: rear left', 'Output 4: rear right', 'Output 5: LFE',
+    'Output 0: FL', 'Output 1: FC', 'Output 2: FR',
+    'Output 3: RL', 'Output 4: RR', 'Output 5: LFE',
   ], 'speaker labels');
   eq(mapping.children[1].display, '4 · stream 2 (mono)', 'index meaning');
 });
@@ -235,7 +235,7 @@ test('Vorbis headers decode, with no issues on a valid stream', () => {
   eq([v.id.channels, v.id.rate, v.id.bitrateNominal, v.id.blocksize0, v.id.blocksize1, v.vendor, v.codebooks],
     [2, 44100, 128000, 256, 2048, 'test', 1], 'decoded');
   const sn = childrenOf(childrenOf(r.root)[0])[0];
-  eq(childrenOf(sn).map(p => p.label.split(' · ')[1]), ['Vorbis identification header', 'Vorbis comment header', 'Vorbis setup header', '3 B'], 'packet labels');
+  eq(childrenOf(sn).map(p => p.label.split(' · ')[1]), ['Vorbis ID header', 'Vorbis comment header', 'Vorbis setup header', '3 B'], 'packet labels');
   eq(childrenOf(childrenOf(sn)[0]).map(n => n.label), [
     'Packet type', 'Magic', 'Vorbis version', 'Audio channels', 'Audio sample rate',
     'Bitrate maximum', 'Bitrate nominal', 'Bitrate minimum', 'Block sizes', 'Framing bit',
