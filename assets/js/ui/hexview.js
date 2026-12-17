@@ -14,10 +14,10 @@ const ROW_HEIGHT = 20;
 export function colourFamily(node) {
   switch (node.type) {
     case 'pageHeader': return 'header';
-    case 'field': return 'header';
+    case 'field': case 'toc': case 'mappingTable': case 'channelMapping': case 'demixing': return 'header';
     case 'segmentTable': case 'lacing': return 'segment';
-    case 'packet': case 'packetPiece': return 'packet';
-    case 'junk': return 'junk';
+    case 'packet': case 'packetPiece': case 'frame': case 'opusStream': case 'comment': case 'comments': case 'opaque': return 'packet';
+    case 'junk': case 'unparsed': return 'junk';
     default: return 'neutral';
   }
 }

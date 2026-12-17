@@ -1,7 +1,7 @@
 // Ogg-layer tests (Phase 1): bytes, CRC, page parsing, packet reassembly, validation, tree lookup.
 
 import { test, assert, eq, Skip } from './harness.js';
-import { page, concat, ascii, filled, opusFile, OPUS_HEAD, OPUS_TAGS, VORBIS_ID, BOS, EOS, CONTINUED } from './builder.js';
+import { page, concat, ascii, filled, opusFile, OPUS_HEAD, OPUS_TAGS, VORBIS_ID, VORBIS_COMMENT, VORBIS_SETUP, BOS, EOS, CONTINUED } from './builder.js';
 import { ByteReader } from '../assets/js/bytes.js';
 import { crc32 } from '../assets/js/crc32.js';
 import { parseOgg, sniff } from '../assets/js/ogg.js';
@@ -43,14 +43,16 @@ test('A minimal Opus file parses with no issues', () => {
 
 test('A packet spanning two pages is reassembled from two ranges', () => {
   const big = filled(600, 0x11);
+  big[0] = 0xfc;   // TOC: one 20 ms CELT frame of 599 bytes
   const bytes = concat(
     page({ flags: BOS, sequence: 0, packets: [OPUS_HEAD] }),
-    page({ sequence: 1, granule: -1n, lacing: [255, 255], data: big.subarray(0, 510) }),
-    page({ flags: CONTINUED | EOS, sequence: 2, granule: 960n, lacing: [90], data: big.subarray(510) }),
+    page({ sequence: 1, packets: [OPUS_TAGS] }),
+    page({ sequence: 2, granule: -1n, lacing: [255, 255], data: big.subarray(0, 510) }),
+    page({ flags: CONTINUED | EOS, sequence: 3, granule: 960n, lacing: [90], data: big.subarray(510) }),
   );
   const r = parseOgg(bytes);
   eq(messages(r), [], 'issues');
-  const p = r.streams[0].packets[1];
+  const p = r.streams[0].packets[2];
   eq(p.length, 600, 'packet length');
   eq(p.ranges.length, 2, 'ranges');
   eq(p.ranges[0][1], 510, 'first piece');
@@ -105,7 +107,8 @@ test('Truncated file: page, packet and stream problems are all reported', () => 
 test('Missing EOS is a warning', () => {
   const r = parseOgg(concat(
     page({ flags: BOS, sequence: 0, packets: [OPUS_HEAD] }),
-    page({ sequence: 1, granule: 960n, packets: [Uint8Array.of(0xfc)] }),
+    page({ sequence: 1, packets: [OPUS_TAGS] }),
+    page({ sequence: 2, granule: 960n, packets: [Uint8Array.of(0xfc)] }),
   ));
   eq(messages(r), ['warning: Stream 0x00000001 has no EOS page (file truncated, or stream unfinished)'], 'issues');
 });
@@ -145,10 +148,10 @@ test('Multiplexed streams are separated by serial', () => {
     page({ flags: BOS, serial: 1, sequence: 0, packets: [OPUS_HEAD] }),
     page({ flags: BOS, serial: 2, sequence: 0, packets: [VORBIS_ID] }),
     page({ flags: EOS, serial: 1, sequence: 1, packets: [OPUS_TAGS] }),
-    page({ flags: EOS, serial: 2, sequence: 1, packets: [filled(10)] }),
+    page({ flags: EOS, serial: 2, sequence: 1, packets: [VORBIS_COMMENT, VORBIS_SETUP] }),
   ));
   eq(messages(r), [], 'issues');
-  eq(r.streams.map(s => [s.serial, s.codec, s.packets.length]), [[1, 'Opus', 2], [2, 'Vorbis', 2]], 'streams');
+  eq(r.streams.map(s => [s.serial, s.codec, s.packets.length]), [[1, 'Opus', 2], [2, 'Vorbis', 3]], 'streams');
 });
 
 test('BOS page after data pages of a multiplexed group is a warning', () => {
@@ -187,7 +190,8 @@ test('findDeepestAt picks the smallest node at an offset', () => {
   eq(findDeepestAt(r.root, 5).label, 'Header type', 'flags byte');
   eq(findDeepestAt(r.root, 22).label, 'CRC', 'crc byte');
   eq(findDeepestAt(r.root, 27).label, 'Lacing value 0', 'segment table');
-  eq(findDeepestAt(r.root, 30).type, 'packet', 'packet data selects the logical packet');
+  eq(findDeepestAt(r.root, 30).label, 'Magic signature', 'packet data selects the codec field');
+  eq(findDeepestAt(r.root, 47 + 27 + 1 + 8, 4).label, 'Vendor string length', 'OpusTags field');
   eq(findDeepestAt(r.root, 0, 27).type, 'pageHeader', 'span lookup');
 });
 
@@ -209,7 +213,7 @@ test('Reference file assets/ehren-paper_lights-96.opus matches IMPLEMENTATION.md
   const r = parseOgg(bytes);
   eq(bytes.length, 2629170, 'size');
   eq(r.pages.length, 231, 'pages');
-  eq(r.issues.length, 0, 'issues');
+  eq(messages(r), ['info: End trimming: the last 284 decoded samples are discarded (5.92 ms)'], 'issues');
   eq(r.streams.length, 1, 'streams');
   eq(r.streams[0].serial, 905075526, 'serial');
   eq(r.streams[0].codec, 'Opus', 'codec');
@@ -221,4 +225,10 @@ test('Reference file assets/ehren-paper_lights-96.opus matches IMPLEMENTATION.md
   const pk = r.streams[0].packets;
   eq([pk[0].kind, pk[0].length, pk[1].kind, pk[1].length], ['OpusHead', 19, 'OpusTags', 297], 'header packets');
   eq(bytes[pk[2].ranges[0][0]], 0xfc, 'first audio TOC byte');
+  const h = r.streams[0].opus.head;
+  eq([h.version, h.channels, h.preSkip, h.inputRate, h.gain, h.family], [1, 2, 356, 44100, 0, 0], 'OpusHead');
+  eq(r.streams[0].opus.vendor, 'libopus 1.0.1-rc3', 'vendor');
+  eq(r.streams[0].opus.comments.map(c => c.key.toUpperCase()),
+    ['ENCODER', 'ARTIST', 'TITLE', 'ALBUM', 'DATE', 'COPYRIGHT', 'LICENSE', 'ORGANIZATION'], 'comments');
+  eq(r.streams[0].opus.lastGranule, 10949476n, 'last granule');
 });

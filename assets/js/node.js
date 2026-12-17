@@ -112,6 +112,30 @@ export function addGrouped(parent, items, { size = 100, build, groupLabel, range
   }
 }
 
+/**
+ * Hands each issue to the smallest node among `nodes` and their descendants that contains
+ * the issue's first byte and is at least as long as the issue (a descendant wins a tie).
+ * Sets `issueCount` on every node in those subtrees. Returns the issues that fit nowhere.
+ */
+export function placeIssues(nodes, issues) {
+  const rest = [];
+  for (const i of issues) {
+    let best = null, bestSize = Infinity;
+    const visit = n => {
+      if (!containsOffset(n, i.offset)) return;
+      const size = nodeSize(n);
+      if (size < i.length) return;
+      if (size <= bestSize) { best = n; bestSize = size; }
+      for (const c of n.children) visit(c);
+    };
+    for (const n of nodes) visit(n);
+    if (best) best.issues.push(i); else rest.push(i);
+  }
+  const count = n => (n.issueCount = n.issues.length + n.children.reduce((k, c) => k + count(c), 0));
+  for (const n of nodes) count(n);
+  return rest;
+}
+
 export function isAncestor(a, node) {
   for (let p = node.parent; p; p = p.parent) if (p === a) return true;
   return false;

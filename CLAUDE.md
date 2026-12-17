@@ -6,13 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files. It shows a structure tree beside a hex dump: selecting a tree node highlights its bytes, and clicking a byte selects the smallest node that contains it. Files never leave the browser.
 
-**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log. Phase 1 (Ogg layer + UI shell) is done. Phase 2 (OpusHead/OpusTags/TOC, Vorbis headers) is next.
+**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log. Phases 1 (Ogg layer + UI shell) and 2 (OpusHead/OpusTags/TOC, Vorbis headers) are done. Phase 3 (summary panel, audio sync, search) is next.
 
 ## Build / run / test / deploy
 
 - No build step and no package manager. Plain HTML + vanilla JS (native ES modules) + CSS.
 - **ES modules do not load from `file://`**, so serve the folder: `python -m http.server 8000`, then open <http://localhost:8000/>. In VS Code, the Firefox launch configs in `.vscode/launch.json` start that server first (task `serve` in `.vscode/tasks.json`).
-- Tests: open <http://localhost:8000/tests.html>. The harness has no dependencies (`tests/harness.js`). Synthetic Ogg pages come from `tests/builder.js`. The reference-file test reads `assets/ehren-paper_lights-96.opus`, which is gitignored (`assets/*.opus`), and is skipped when the file is absent.
+- Tests: open <http://localhost:8000/tests.html>. The harness has no dependencies (`tests/harness.js`). Synthetic Ogg pages come from `tests/builder.js`. The reference-file test reads `assets/ehren-paper_lights-96.opus`, which is gitignored (`assets/*.opus`), and is skipped when the file is absent. The Opus conformance vectors (`tests/vectors/testvectorNN.opus`, committed) are built with `node tests/vectors/make-opus-vectors.mjs <folder of .bit files>` from <https://opus-codec.org/docs/opus_testvectors-rfc8251.tar.gz> (D29).
 - Deployed via GitHub Pages at <https://misterzeus.github.io/Oggrok/>. Pushing to `master` publishes. Jekyll is disabled (`.nojekyll`). `web.config` is an empty IIS stub.
 
 ## Architecture
@@ -23,6 +23,10 @@ Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files
   - `crc32.js`: Ogg CRC-32 (poly 0x04C11DB7, init 0, unreflected, no final XOR).
   - `node.js`: the node model `{type, label, ranges: [[offset, length]…], value, display, bits, children, lazy, issues, issueCount}`. `lazy` builds children on first use (`childrenOf`). `findDeepestAt(root, offset, length)` drives hex→tree selection.
   - `ogg.js`: `parseOgg(bytes)` → `{root, pages, junk, streams, issues}`. `sniff(prefix)` implements the D16 accept check. Pages are located through their segment tables, and the parser resyncs on non-Ogg data or corrupt pages. Packets are reassembled per serial. Streams are grouped into chain links. Validation problems become `issues`, never exceptions.
+  - `packet.js`: shared codec helpers: `issue`/`addIssue`, `packetData` (a packet's bytes, copied only if it spans pages), and `PacketMap`, which turns packet-relative offsets into file `ranges` and issues.
+  - `opus.js`: OpusHead (mapping families 0/1/2/3/255), OpusTags, TOC and frame parsing (RFC 6716 §3, self-delimited multistream packets), and Opus layout and granule checks. `analyzeOpus` runs once per stream; `opusPacketChildren` builds a packet's nodes lazily.
+  - `vorbis.js`: Vorbis identification, comment and setup headers (D17). Audio packets stay opaque apart from the packet type bit.
+  - `comments.js`: the Vorbis comment block parser shared by OpusTags and the Vorbis comment header, including `METADATA_BLOCK_PICTURE` header decoding.
   - `persist.js`: keeps the shown file (< 50 MiB) in IndexedDB so a page reload reopens it (D22).
   - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes.
 - The tree has two views of the same bytes: *Logical streams* (stream → packets) and *Ogg pages* (page → header fields, segment table, packet pieces). Pages are the codec-independent Ogg framing unit (RFC 3533). Opus and Vorbis only define packets. Items are grouped in batches of 100.
@@ -30,7 +34,8 @@ Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files
 ## Conventions
 
 - Every node must carry accurate byte `ranges`: hex highlighting and click-to-select depend on them.
-- Attach an issue to the most specific record, with `offset`/`length` and a `spec` reference (e.g. `RFC 3533 §6`). Page issues carry a `field` key so they show on the right header field.
+- Attach an issue to the most specific record, with `offset`/`length` and a `spec` reference (e.g. `RFC 3533 §6`). Page issues carry a `field` key so they show on the right header field. Codec issues on a packet move to the smallest codec node covering their bytes when the packet's children are built (`placeIssues`, D25). Ogg-level packet issues carry `field: 'packet'` to stay on the packet.
+- Codec checks run up front (so the issue list is complete). Codec nodes are built lazily, so do not store per-packet parse results.
 - Keep per-packet memory small. A 105 MB file has ~456k packets: the parse takes ~1 s and ~134 MB of heap. Packet records share a frozen empty `issues` list until they need one.
 
 ## Reference specs

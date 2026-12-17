@@ -154,7 +154,7 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
   background: rgba(255, 107, 107, 0.2);
   color: var(--error);
 }
-.t-file, .t-streams, .t-pages { font-weight: 600; }
+.t-file, .t-streams, .t-pages, .t-link { font-weight: 600; }
 
 /* ---------------------------------------------------------------- hex */
 

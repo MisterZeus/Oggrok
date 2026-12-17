@@ -4,26 +4,26 @@
 
 import { ByteReader, hexN, fmtInt, startsWith } from './bytes.js';
 import { oggPageCrc } from './crc32.js';
-import { makeNode, addChild, addField, addGrouped, mergeRanges } from './node.js';
+import { makeNode, addChild, addField, addGrouped, mergeRanges, placeIssues } from './node.js';
+import { issue, NO_ISSUES, addIssue, FLAG_CONTINUED, FLAG_BOS, FLAG_EOS } from './packet.js';
+import { analyzeOpus, opusPacketChildren, opusPacketSummary, opusStreamSummary } from './opus.js';
+import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary } from './vorbis.js';
 
 const SPEC_PAGE = 'RFC 3533 §6';
 const SPEC_MUX = 'RFC 3533 §4';
 const CAPTURE = 'OggS';
 const HEADER_LEN = 27;
-const FLAG_CONTINUED = 1, FLAG_BOS = 2, FLAG_EOS = 4, FLAG_RESERVED = 0xf8;
+const FLAG_RESERVED = 0xf8;
 const SNIFF_CODECS_ACCEPTED = ['Opus', 'Vorbis'];
 
-function issue(severity, message, spec, offset, length = 1, field = undefined) {
-  return { severity, message, spec, offset, length, field };
-}
-
-// Most packets have no issues: share one frozen empty list rather than allocate one each.
-const NO_ISSUES = Object.freeze([]);
-
-function addIssue(obj, i) {
-  if (obj.issues === NO_ISSUES) obj.issues = [];
-  obj.issues.push(i);
-}
+/**
+ * Codec layers (Phase 2). `analyze` runs once per stream after packet assembly and records
+ * issues; the others build tree labels and packet children lazily.
+ */
+const CODECS = {
+  Opus: { analyze: analyzeOpus, children: opusPacketChildren, summary: opusPacketSummary, streamSummary: opusStreamSummary },
+  Vorbis: { analyze: analyzeVorbis, children: vorbisPacketChildren, summary: vorbisPacketSummary, streamSummary: vorbisStreamSummary },
+};
 
 /** Index of the next "OggS" at or after `from`, or -1. */
 export function findCapture(bytes, from) {
@@ -156,6 +156,7 @@ export function sniff(bytes) {
 export function parseOgg(bytes, name = 'file') {
   const { pages, junk } = scanPages(bytes);
   const streams = assembleStreams(bytes, pages);
+  for (const s of streams) CODECS[s.codec]?.analyze(bytes, s);
   const root = buildTree(bytes, name, pages, junk, streams);
 
   const issues = [
@@ -299,7 +300,7 @@ function assembleStreams(bytes, pages) {
     if (s.pending) {
       const p = s.pending;
       p.complete = false;
-      addIssue(p, issue('warning', 'Last packet of the stream is unfinished (its final page is missing)', SPEC_PAGE, p.ranges.length ? p.ranges[0][0] : s.pages.at(-1).offset));
+      addIssue(p, issue('warning', 'Last packet of the stream is unfinished (its final page is missing)', SPEC_PAGE, p.ranges.length ? p.ranges[0][0] : s.pages.at(-1).offset, 1, 'packet'));
       finishPacket(bytes, s, p);
       s.pending = null;
     }
@@ -340,7 +341,7 @@ function finishPacket(bytes, s, packet) {
     if (pages[i].crcBad) bad.push(pages[i].sequence);
   }
   if (bad.length) {
-    addIssue(packet, issue('warning', `Contains data from page(s) with a bad CRC (${bad.join(', ')})`, SPEC_PAGE, packet.ranges[0]?.[0] ?? packet.firstPage.offset));
+    addIssue(packet, issue('warning', `Contains data from page(s) with a bad CRC (${bad.join(', ')})`, SPEC_PAGE, packet.ranges[0]?.[0] ?? packet.firstPage.offset, 1, 'packet'));
   }
   s.packets.push(packet);
 }
@@ -352,12 +353,12 @@ function assemblePackets(bytes, s, page) {
   if (cont && !s.pending && page.segmentCount > 0) {
     const p = newPacket(s, page);
     p.complete = false;
-    addIssue(p, issue('warning', 'Packet starts mid-way: the page is marked as continued, but no packet was in progress (its earlier part is missing)', SPEC_PAGE, page.offset + 5, 1));
+    addIssue(p, issue('warning', 'Packet starts mid-way: the page is marked as continued, but no packet was in progress (its earlier part is missing)', SPEC_PAGE, page.offset + 5, 1, 'packet'));
     s.pending = p;
   } else if (!cont && s.pending) {
     const p = s.pending;
     p.complete = false;
-    addIssue(p, issue('warning', `Packet never finished: page ${page.sequence} is not marked as continuing it`, SPEC_PAGE, page.offset + 5, 1));
+    addIssue(p, issue('warning', `Packet never finished: page ${page.sequence} is not marked as continuing it`, SPEC_PAGE, page.offset + 5, 1, 'packet'));
     finishPacket(bytes, s, p);
     s.pending = null;
   }
@@ -372,7 +373,7 @@ function assemblePackets(bytes, s, page) {
       addPiece(s.pending, page, pieceStart, Math.min(p, dataEnd) - pieceStart);
       if (p > dataEnd) {
         s.pending.complete = false;
-        addIssue(s.pending, issue('error', 'Packet cut off by the end of the file', SPEC_PAGE, pieceStart));
+        addIssue(s.pending, issue('error', 'Packet cut off by the end of the file', SPEC_PAGE, pieceStart, 1, 'packet'));
       }
       finishPacket(bytes, s, s.pending);
       s.pending = null;
@@ -418,24 +419,34 @@ function buildTree(bytes, name, pages, junk, streams) {
 
   const root = makeNode('file', name, [[0, bytes.length]], { expanded: true });
 
-  // Logical view
-  const streamRanges = mergeRanges(streams.flatMap(s => s.pages.map(p => [p.offset, p.length])));
-  const streamsNode = addChild(root, makeNode('streams', `Logical streams (${streams.length})`, streamRanges, { expanded: true }));
+  // Logical view: streams in BOS order; when the file is chained, grouped by chain link.
+  const rangesOfStreams = ss => mergeRanges(ss.flatMap(s => s.pages.map(p => [p.offset, p.length])));
+  const streamsNode = addChild(root, makeNode('streams', `Logical streams (${streams.length})`, rangesOfStreams(streams), { expanded: true }));
+  let parent = streamsNode;
   for (const s of streams) {
-    const linkText = chained ? ` · chain link ${s.link + 1}` : '';
-    const sn = makeNode('stream', `Stream 0x${hexN(s.serial)} · ${s.codec} · ${fmtInt(s.packets.length)} packets${linkText}`,
-      mergeRanges(s.pages.map(p => [p.offset, p.length])), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
+    if (chained && (parent === streamsNode || parent.link !== s.link)) {
+      const inLink = streams.filter(x => x.link === s.link);
+      const ln = makeNode('link', `Chain link ${s.link + 1} · ${inLink.map(x => x.codec).join(', ')}`, rangesOfStreams(inLink), {
+        value: s.link, display: `chain link ${s.link + 1}: ${inLink.length} stream(s)`, link: s.link,
+      });
+      parent = addChild(streamsNode, ln);
+    }
+    const codec = CODECS[s.codec];
+    const extra = codec ? codec.streamSummary(s) : '';
+    const sn = makeNode('stream', `Stream 0x${hexN(s.serial)} · ${s.codec}${extra ? ` · ${extra}` : ''} · ${fmtInt(s.packets.length)} packets`,
+      rangesOfStreams([s]), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
     sn.issues = s.issues;
     sn.issueCount = s.issues.length + s.packets.reduce((n, p) => n + p.issues.length, 0);
     addGrouped(sn, s.packets, {
-      build: p => packetNode(p),
+      build: p => packetNode(bytes, s, p),
       groupLabel: slice => `Packets ${slice[0].index}–${slice.at(-1).index}`,
       rangesOf: p => p.ranges,
       issuesOf: p => p.issues.length,
     });
-    addChild(streamsNode, sn);
+    addChild(parent, sn);
+    if (parent !== streamsNode) parent.issueCount += sn.issueCount;
   }
-  streamsNode.issueCount = streamsNode.children.reduce((n, c) => n + c.issueCount, 0);
+  streamsNode.issueCount = streams.reduce((n, s) => n + s.issues.length + s.packets.reduce((k, p) => k + p.issues.length, 0), 0);
 
   // Physical view
   const items = [...pages, ...junk].sort((a, b) => a.offset - b.offset);
@@ -454,17 +465,28 @@ function buildTree(bytes, name, pages, junk, streams) {
   return root;
 }
 
-function packetNode(p) {
+function packetNode(bytes, s, p) {
   const pageSpan = p.firstPage === p.lastPage
     ? `page ${p.firstPage.sequence}`
     : `pages ${p.firstPage.sequence}–${p.lastPage.sequence}`;
-  const kind = p.kind ? ` · ${p.kind}` : '';
+  const codec = CODECS[s.codec];
+  const summary = codec ? codec.summary(bytes, s, p) : '';
+  const kind = p.kind ? ` · ${p.kind}` : summary ? ` · ${summary}` : '';
   const incomplete = p.complete ? '' : ' · incomplete';
   const n = makeNode('packet', `Packet ${p.index}${kind} · ${fmtInt(p.length)} B${incomplete}`, mergeRanges(p.ranges), {
     value: p.length, display: `${fmtInt(p.length)} bytes in ${p.ranges.length} piece(s), ${pageSpan}`,
   });
   n.issues = p.issues;
   n.issueCount = p.issues.length;
+  if (codec && p.length > 0) {
+    // Codec fields are built on first expansion; the packet's issues then move to the fields they concern.
+    n.lazy = () => {
+      const kids = codec.children(bytes, s, p);
+      const own = p.issues.filter(i => i.field === 'packet');
+      n.issues = [...own, ...placeIssues(kids, p.issues.filter(i => i.field !== 'packet'))];
+      return kids;
+    };
+  }
   return n;
 }
 
