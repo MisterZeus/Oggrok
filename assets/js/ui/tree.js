@@ -36,6 +36,7 @@ export class TreeView {
     this.root = null;
     this.flat = [];          // [{node, depth}]
     this.selected = null;
+    this.filter = new Set(); // severities to show; empty shows every node
     this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
 
     el.addEventListener('click', e => {
@@ -59,11 +60,28 @@ export class TreeView {
     this.rebuild();
   }
 
+  /** Shows only nodes whose subtree has an issue of one of `severities` (all nodes when empty). */
+  setFilter(severities) {
+    this.filter = new Set(severities);
+    this.afterBulkToggle();
+  }
+
+  /** True if `node` passes the severity filter. */
+  passes(node) {
+    if (!this.filter.size) return true;
+    for (const sev of this.filter) if (node.issueCounts[sev] > 0) return true;
+    return false;
+  }
+
+  /** Rebuilds the visible rows. The selected node and its ancestors are always kept. */
   rebuild() {
     this.flat = [];
+    const keep = new Set(this.selected ? [...ancestors(this.selected), this.selected] : []);
     const walk = (node, depth) => {
       this.flat.push({ node, depth });
-      if (node.expanded) for (const c of childrenOf(node)) walk(c, depth + 1);
+      if (node.expanded) {
+        for (const c of childrenOf(node)) if (keep.has(c) || this.passes(c)) walk(c, depth + 1);
+      }
     };
     if (this.root) walk(this.root, 0);
     this.list.setCount(this.flat.length);
@@ -128,7 +146,7 @@ export class TreeView {
     if (reveal) {
       let changed = false;
       for (const a of ancestors(node)) if (!a.expanded) { a.expanded = true; changed = true; }
-      if (changed) this.rebuild();
+      if (changed || this.indexOf(node) < 0) this.rebuild();
       const i = this.indexOf(node);
       if (i >= 0) this.list.scrollToRow(i, 'nearest');
     }

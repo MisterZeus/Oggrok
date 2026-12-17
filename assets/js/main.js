@@ -1,7 +1,7 @@
 // Oggrok entry point: file list, selection state, and wiring between views.
 
 import { parseOgg, sniff } from './ogg.js';
-import { findDeepestAt } from './node.js';
+import { findDeepestAt, countIssues } from './node.js';
 import { escapeHtml, fmtInt } from './bytes.js';
 import { abbrHtml } from './abbr.js';
 import { HexView } from './ui/hexview.js';
@@ -38,6 +38,34 @@ $('treeExpand').addEventListener('click', () => {
   tree.expandInside(state.selected);
   $('tree').focus();
 });
+
+// Severity filter: "All" clears it; each severity button toggles on its own.
+const filterButtons = [...document.querySelectorAll('.tree-filter [data-sev]')];
+function applyFilter() {
+  const sevs = filterButtons.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.sev);
+  $('filterAll').setAttribute('aria-pressed', String(!sevs.length));
+  tree.setFilter(sevs);
+}
+$('filterAll').addEventListener('click', () => {
+  for (const b of filterButtons) b.setAttribute('aria-pressed', 'false');
+  applyFilter();
+});
+for (const b of filterButtons) b.addEventListener('click', () => {
+  b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+  applyFilter();
+});
+
+/** Shows the file's issue counts on the filter buttons; a severity with none is disabled and cleared. */
+function updateFilterCounts(issues) {
+  const counts = countIssues(issues);
+  for (const b of filterButtons) {
+    const n = counts[b.dataset.sev];
+    b.textContent = String(n);
+    b.disabled = n === 0;
+    if (!n) b.setAttribute('aria-pressed', 'false');
+  }
+  applyFilter();
+}
 
 // ---------------------------------------------------------------- files
 
@@ -118,6 +146,7 @@ $('fileList').addEventListener('click', e => {
 function showResult(entry, result) {
   document.body.classList.toggle('has-file', !!result);
   tree.setRoot(result ? result.root : null);
+  updateFilterCounts(result ? result.issues : []);
   hex.setData(result);
   renderIssues($('issues'), $('issueCount'), result ? result.issues : [], i => selectAt(i.offset, i.length, 'issues'));
   showPlayer(entry);
