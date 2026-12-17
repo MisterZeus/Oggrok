@@ -5,8 +5,8 @@ import { VirtualList } from './vlist.js';
 import { hex2, hexN, asciiChar, escapeHtml, fmtOffset } from '../bytes.js';
 import { nodeStart } from '../node.js';
 
-export const HEX_WIDTHS = [8, 16, 32, 64];
-export const DEFAULT_HEX_WIDTH = 16;
+export const HEX_WIDTHS = [1, 2, 4, 8, 16, 32, 64];
+export const DEFAULT_HEX_WIDTH = 8;
 const WIDTH_KEY = 'oggrok.hexWidth';
 const ROW_HEIGHT = 20;
 
