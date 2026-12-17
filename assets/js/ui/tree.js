@@ -6,6 +6,8 @@ import { abbrHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
 const INDENT = 14;
+// Node types whose value is shown after the label.
+const VALUE_TYPES = new Set(['field', 'lacing', 'toc', 'comment']);
 
 export function worstSeverity(issues) {
   if (issues.some(i => i.severity === 'error')) return 'error';
@@ -104,7 +106,7 @@ export class TreeView {
       const { node, depth } = this.flat[i];
       const twisty = hasChildren(node) ? (node.expanded ? '▾' : '▸') : '';
       const sev = worstSeverity(node.issues);
-      const value = node.type === 'field' || node.type === 'lacing'
+      const value = VALUE_TYPES.has(node.type)
         ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
       const inner = node.issueCount - node.issues.length;
       const badge = inner > 0 ? `<span class="badge" title="${inner} issue(s) inside">${inner}</span>` : '';

@@ -5,13 +5,25 @@ import { escapeHtml } from './bytes.js'
 
 /** Acronym → expansion. Add new terms here; the UI picks them up everywhere. */
 export const GLOSSARY = {
+  ACN: 'Ambisonic Channel Number',
   ASCII: 'American Standard Code for Information Interchange',
   BOS: 'Beginning Of Stream',
+  CBR: 'Constant Bitrate',
+  CD: 'Compact Disc',
+  CELT: 'Constrained Energy Lapped Transform',
   CRC: 'Cyclic Redundancy Check',
+  DTX: 'Discontinuous Transmission',
   EOS: 'End Of Stream',
   FLAC: 'Free Lossless Audio Codec',
+  LFE: 'Low-Frequency Effects',
+  MIME: 'Multipurpose Internet Mail Extensions',
+  PCM: 'Pulse-Code Modulation',
+  PNG: 'Portable Network Graphics',
   RFC: 'Request For Comments',
+  RTP: 'Real-time Transport Protocol',
   TOC: 'Table Of Contents',
+  UTF: 'Unicode Transformation Format',
+  VBR: 'Variable Bitrate',
 }
 
 // Whole words only, so "BOSS" or "xCRC" are left alone. Escaped HTML cannot

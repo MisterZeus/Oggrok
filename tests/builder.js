@@ -47,7 +47,37 @@ export function page({ flags = 0, granule = 0n, serial = 1, sequence = 0, packet
 
 export const OPUS_HEAD = concat(ascii('OpusHead'), Uint8Array.of(1, 2, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0));
 export const OPUS_TAGS = concat(ascii('OpusTags'), Uint8Array.of(4, 0, 0, 0), ascii('test'), Uint8Array.of(0, 0, 0, 0));
-export const VORBIS_ID = concat(Uint8Array.of(1), ascii('vorbis'), filled(23, 0));
+/** A valid Vorbis identification header: 2 channels, 44.1 kHz, 128 kbit/s nominal, block sizes 256 and 2048. */
+export const VORBIS_ID = concat(Uint8Array.of(1), ascii('vorbis'),
+  Uint8Array.of(0, 0, 0, 0, 2, 0x44, 0xac, 0, 0, 0, 0, 0, 0, 0x00, 0xf4, 0x01, 0x00, 0, 0, 0, 0, 0xb8, 1));
+export const VORBIS_COMMENT = concat(Uint8Array.of(3), ascii('vorbis'), Uint8Array.of(4, 0, 0, 0), ascii('test'), Uint8Array.of(0, 0, 0, 0, 1));
+/** The start of a setup header: 1 codebook, then the codebook sync pattern "BCV" and some filler. */
+export const VORBIS_SETUP = concat(Uint8Array.of(5), ascii('vorbis'), Uint8Array.of(0), ascii('BCV'), filled(8, 0));
+
+/** Little-endian u32 bytes. */
+export function le32(n) { return Uint8Array.of(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255); }
+
+/** An OpusTags packet with the given vendor and comment strings. */
+export function opusTags(vendor = 'test', comments = []) {
+  const parts = [ascii('OpusTags'), le32(vendor.length), ascii(vendor), le32(comments.length)];
+  for (const c of comments) { const b = new TextEncoder().encode(c); parts.push(le32(b.length), b); }
+  return concat(...parts);
+}
+
+/** An OpusHead packet. `table` is the channel mapping table (stream count, coupled count, mapping) for families other than 0. */
+export function opusHead({ version = 1, channels = 2, preSkip = 312, rate = 48000, gain = 0, family = 0, table = [] } = {}) {
+  return concat(ascii('OpusHead'), Uint8Array.of(version, channels, preSkip & 255, preSkip >> 8),
+    le32(rate), Uint8Array.of(gain & 255, (gain >> 8) & 255, family), Uint8Array.from(table));
+}
+
+/** A single-stream Opus file: header pages, then one page per entry of `audio` ({packets, granule, flags}). */
+export function opusStream({ serial = 1, head = OPUS_HEAD, tags = OPUS_TAGS, audio = [] } = {}) {
+  return concat(
+    page({ flags: BOS, serial, sequence: 0, packets: [head] }),
+    page({ serial, sequence: 1, packets: [tags] }),
+    ...audio.map((a, i) => page({ serial, sequence: 2 + i, granule: a.granule, flags: a.flags ?? (i === audio.length - 1 ? EOS : 0), packets: a.packets })),
+  );
+}
 
 /** A minimal, valid single-stream Ogg Opus file with `audioPackets` 3-byte packets on one page. */
 export function opusFile({ serial = 1, audioPackets = 3 } = {}) {
