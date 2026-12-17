@@ -1,0 +1,107 @@
+// Third-party sample files (D31): Xiph's Vorbis test files and the Opus container test
+// vectors, including deliberately malformed ones. They are gitignored, so the test is
+// skipped when they are absent: fetch them with `node tests/samples/fetch-samples.mjs`.
+//
+// Each entry gives the stream count and codecs, and the errors and warnings expected,
+// as [severity, text the message contains]. Info issues are not checked.
+// strict: every error and warning must match an expectation, and every expectation must
+// match an issue. Malformed files are not strict: only the expected issues are required.
+
+import { test, assert, eq, Skip } from './harness.js';
+import { parseOgg } from '../assets/js/ogg.js';
+import { findDeepestAt } from '../assets/js/node.js';
+import { SAMPLES } from './samples/list.js';
+
+const NO_EOS = ['warning', 'has no EOS page'];
+const TRUNCATED = [['error', 'Page truncated'], ['error', 'Packet cut off by the end of the file'], NO_EOS];
+const NO_EQUALS = ['warning', 'Comment has no "="'];
+// Old encoders: header page granules, and audio sharing the setup header's page (Vorbis I §A.2).
+const OLD_VORBIS = [NO_EQUALS, ['warning', 'No packet ends on this page'], ['warning', 'Header page granule position should be'],
+  ['error', 'The setup header must finish its page']];
+
+const V = (n = 1) => ({ streams: n, codec: 'Vorbis' });
+const O = (n = 1) => ({ streams: n, codec: 'Opus' });
+
+const EXPECT = {
+  // ---- Vorbis (xiphmont/test-vectors/vorbis)
+  'vorbis/test-short.ogg': { ...V(), strict: OLD_VORBIS },
+  'vorbis/test-short2.ogg': { ...V(), strict: TRUNCATED }, // the download is cut at 144 KiB
+  'vorbis/48k-mono.ogg': { ...V(), strict: [] },
+  'vorbis/chain-test1.ogg': { ...V(2), strict: [] },
+  'vorbis/chain-test2.ogg': { ...V(2), strict: [] },
+  'vorbis/chain-test3.ogg': { ...V(2), strict: OLD_VORBIS },
+  'vorbis/singlemap-test.ogg': { ...V(), strict: [NO_EOS] },
+  'vorbis/unused-mode-test.ogg': { ...V(), strict: [] },
+  'vorbis/one-entry-codebook-test.ogg': { ...V(), strict: TRUNCATED }, // cut at 500 KiB
+  // The ID header block sizes (512/4096) are legal; what is out of spec is in the audio (D17).
+  'vorbis/out-of-spec-blocksize.ogg': { ...V(), strict: [['error', 'A packet ends on this page, but its granule position is -1']] },
+  'vorbis/rc3-test.ogg': { ...V(), strict: [] },
+  'vorbis/lsp-test.ogg': { ...V(), strict: [] },
+  'vorbis/lsp-test2.ogg': { ...V(), strict: [] },
+  'vorbis/lsp-test3.ogg': { ...V(), strict: [NO_EQUALS] },
+  'vorbis/lsp-test4.ogg': { ...V(), strict: [NO_EQUALS] },
+
+  // ---- Opus container test vectors (tterribe/opus/container_test_vectors)
+  'opus/chain_offset.opus': { ...O(67), strict: [] },
+  'opus/chain_nooffset.opus': { ...O(67), strict: [] },
+  'opus/short_nooffset.opus': { ...O(), strict: [] },
+  'opus/test-multichannel.opus': { ...O(8), strict: [] },
+  'opus/tron.6ch.tinypkts.opus': { ...O(), strict: TRUNCATED }, // cut at 196 KiB
+  'opus/shinjuku.uncoupled.opus': { ...O(), strict: [] },
+  'opus/36-11-pictures.opus': { ...O(), strict: [] },
+  // 2.15 MB of valid Ogg Opus, then ~8 MB of pages whose bodies are garbage (bad CRC).
+  'opus/firefox_spins.opus': { ...O(), expect: [['error', 'CRC mismatch'], ['warning', 'Contains data from page(s) with a bad CRC']] },
+
+  // ---- Malformed Opus files (the index says what each one breaks)
+  'opus/malformed/16k-sample-1.ogg': { ...O(), expect: [['error', 'First audio page: granule position']] }, // RFC 7845 §4.5
+  'opus/malformed/16k-sample-2.ogg': { ...O(), expect: [['error', 'First audio page: granule position']] },
+  'opus/malformed/psycho0.opus': { expect: [['warning', 'Granule position goes backwards']] },
+  'opus/malformed/psycho1.opus': { expect: [['error', '[R7]'], ['warning', 'Granule position goes backwards'], ['warning', 'Page sequence jumps']] },
+  'opus/malformed/psycho2.opus': { expect: [['warning', 'Granule position goes backwards']] },
+  'opus/malformed/psycho3.opus': { expect: [['error', '[R3]'], ['warning', 'Granule position goes backwards']] },
+  'opus/malformed/psycho4.opus': { expect: [['error', 'Opus stream 2: Code 3 packet holds'], ['error', 'all must be equal']] },
+  'opus/malformed/testcase.opus': { expect: [['error', 'Mapping family 0 allows 1 or 2 channels, not 64']] },
+  'opus/malformed/fuzzer_data-20200422.opus': { expect: [['error', 'The first packet is not an OpusHead']] },
+  'opus/malformed/poc-284495aca65eaf804ed0e90966fb4d19613407d1bc2a92ca196e9249cef09fc9_min.opus': { ...O(2), expect: [] },
+  'opus/malformed/trac2324/poc.opus': { expect: [['error', 'longer than the rest of the packet']] },
+  'opus/malformed/trac2325/34286806_leak-c99edf095c8159361c13c868fbf7b257371a4007-min.opus': { expect: [['error', 'longer than the rest of the packet']] },
+  'opus/malformed/trac2329/testcase-5683469208387584.opus': { expect: [['error', 'Header page granule position must be 0']] },
+  'opus/malformed/trac2330/fuzzer_data-20201028a.opus': { expect: [['error', 'Corrupt page']] },
+  'opus/malformed/trac2331/fuzzer_data-20201028b.opus': { expect: [['error', 'Corrupt page']] },
+};
+
+const MAX_LOOKUPS = 100;
+
+test('Third-party sample files (Xiph Vorbis tests, Opus container vectors) give the expected issues', async (ctx) => {
+  eq(SAMPLES.map(([p]) => p).filter(p => !EXPECT[p]), [], 'samples without expectations');
+  const missing = [];
+  for (const [path] of SAMPLES) {
+    const bytes = await ctx.fixture(`tests/samples/${path}`);
+    if (!bytes) { missing.push(path); continue; }
+    const { streams, codec, strict, expect = strict } = EXPECT[path];
+    const r = parseOgg(bytes, path);
+
+    if (streams !== undefined) eq(r.streams.length, streams, `${path}: streams`);
+    if (codec) eq(r.streams.filter(s => s.codec !== codec).length, 0, `${path}: streams that are not ${codec}`);
+
+    const issues = r.issues.filter(i => i.severity !== 'info');
+    const matches = (i, [sev, text]) => i.severity === sev && i.message.includes(text);
+    for (const e of expect) assert(issues.some(i => matches(i, e)), `${path}: expected ${e[0]} "${e[1]}"`);
+    if (strict) {
+      const other = issues.filter(i => !strict.some(e => matches(i, e)));
+      eq(other.map(i => `${i.severity}: ${i.message}`).slice(0, 5), [], `${path}: unexpected issues`);
+    }
+
+    // Hex → tree lookups at spread offsets and at issue offsets. This builds the lazy codec
+    // nodes where the broken bytes are, without expanding every packet (slow for big files).
+    const offsets = [0, bytes.length >> 2, bytes.length >> 1, bytes.length - 1];
+    const step = Math.max(1, Math.ceil(r.issues.length / MAX_LOOKUPS));
+    for (let k = 0; k < r.issues.length; k += step) if (r.issues[k].offset !== undefined) offsets.push(r.issues[k].offset);
+    for (const off of offsets) {
+      if (off < 0 || off >= bytes.length) continue;
+      assert(findDeepestAt(r.root, off) !== r.root, `${path}: byte ${off} resolves to a node`);
+    }
+  }
+  if (missing.length === SAMPLES.length) throw new Skip('sample files not present (fetch them with tests/samples/fetch-samples.mjs)');
+  eq(missing, [], 'missing sample files');
+});

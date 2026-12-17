@@ -4,6 +4,7 @@ import { runAll } from './harness.js';
 import './ogg.test.js';
 import './codec.test.js';
 import './abbr.test.js';
+import './samples.test.js';
 
 async function fixture(path) {
   const res = await fetch(path);
