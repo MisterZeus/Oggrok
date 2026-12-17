@@ -512,7 +512,7 @@ function pageChildren(bytes, page) {
   withIssues(addField(hdr, 'Page sequence number', o + 18, 4, page.sequence, String(page.sequence)), 'sequence');
   const crcText = page.crcComputed === null ? 'not checked (page truncated)'
     : page.crcComputed === page.crcStored ? 'valid' : `mismatch, computed 0x${hexN(page.crcComputed)}`;
-  withIssues(addField(hdr, 'CRC checksum', o + 22, 4, page.crcStored, `0x${hexN(page.crcStored)} · ${crcText}`), 'crc');
+  withIssues(addField(hdr, 'CRC', o + 22, 4, page.crcStored, `0x${hexN(page.crcStored)} · ${crcText}`), 'crc');
   addField(hdr, 'Page segments', o + 26, 1, page.segmentCount, String(page.segmentCount));
   hdr.issueCount = hdr.children.reduce((n, c) => n + c.issueCount, 0);
 

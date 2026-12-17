@@ -3,6 +3,7 @@
 import { parseOgg, sniff } from './ogg.js';
 import { findDeepestAt } from './node.js';
 import { escapeHtml, fmtInt } from './bytes.js';
+import { abbrHtml } from './abbr.js';
 import { HexView } from './ui/hexview.js';
 import { TreeView } from './ui/tree.js';
 import { renderDetails, renderIssues } from './ui/details.js';
@@ -91,7 +92,7 @@ function renderFileList() {
     const note = e.status === 'checking' ? 'checking…' : e.reason;
     return `<li class="${cls}" data-id="${e.id}" title="${escapeHtml(note)}">`
       + `<span class="fname">${escapeHtml(e.file.name)}</span>`
-      + `<span class="fmeta">${fmtInt(e.file.size)} B · ${escapeHtml(note)}</span></li>`;
+      + `<span class="fmeta">${fmtInt(e.file.size)} B · ${abbrHtml(note)}</span></li>`;
   }).join('');
 }
 

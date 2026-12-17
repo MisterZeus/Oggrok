@@ -2,7 +2,7 @@
 
 import { VirtualList } from './vlist.js';
 import { childrenOf, hasChildren, ancestors } from '../node.js';
-import { escapeHtml } from '../bytes.js';
+import { abbrHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
 const INDENT = 14;
@@ -105,11 +105,11 @@ export class TreeView {
       const twisty = hasChildren(node) ? (node.expanded ? '▾' : '▸') : '';
       const sev = worstSeverity(node.issues);
       const value = node.type === 'field' || node.type === 'lacing'
-        ? `<span class="val">${escapeHtml(node.display ?? '')}</span>` : '';
+        ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
       const inner = node.issueCount - node.issues.length;
       const badge = inner > 0 ? `<span class="badge" title="${inner} issue(s) inside">${inner}</span>` : '';
       html += `<div class="trow${node === this.selected ? ' selected' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px">`
-        + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${escapeHtml(node.label)}</span>${value}${badge}</div>`;
+        + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}${badge}</div>`;
     }
     return html;
   }

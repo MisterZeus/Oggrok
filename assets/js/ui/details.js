@@ -2,6 +2,7 @@
 
 import { escapeHtml, fmtOffset, fmtInt, hex2, hexN } from '../bytes.js';
 import { nodeStart, nodeSize } from '../node.js';
+import { abbrHtml } from '../abbr.js';
 
 const MAX_PREVIEW = 16;
 const MAX_RANGES = 8;
@@ -9,8 +10,8 @@ const MAX_ISSUES = 2000;
 const SEV_ICON = { error: '✖', warning: '▲', info: 'ℹ' };
 
 function issueHtml(i) {
-  return `<span class="sev sev-${i.severity}" title="${i.severity}">${SEV_ICON[i.severity]}</span> ${escapeHtml(i.message)}`
-    + (i.spec ? ` <span class="spec">${escapeHtml(i.spec)}</span>` : '');
+  return `<span class="sev sev-${i.severity}" title="${i.severity}">${SEV_ICON[i.severity]}</span> ${abbrHtml(i.message)}`
+    + (i.spec ? ` <span class="spec">${abbrHtml(i.spec)}</span>` : '');
 }
 
 export function renderDetails(el, node, bytes) {
@@ -26,7 +27,7 @@ export function renderDetails(el, node, bytes) {
     const more = node.ranges.length > MAX_RANGES ? `<br>… ${node.ranges.length - MAX_RANGES} more` : '';
     rows.push(['Ranges', `${node.ranges.length} pieces<br>${shown}${more}`, true]);
   }
-  if (node.display !== undefined) rows.push(['Value', escapeHtml(node.display), true]);
+  if (node.display !== undefined) rows.push(['Value', abbrHtml(node.display), true]);
   if (size > 0 && size <= MAX_PREVIEW * 4) {
     const [o] = node.ranges[0];
     const n = Math.min(node.ranges[0][1], MAX_PREVIEW);
@@ -35,7 +36,7 @@ export function renderDetails(el, node, bytes) {
     rows.push(['Bytes', `<code>${hex.trim()}${size > n ? ' …' : ''}</code>`, true]);
   }
 
-  let html = `<h3>${escapeHtml(node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
+  let html = `<h3>${abbrHtml(node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
   html += '<table class="kv">' + rows.map(([k, v, raw]) => `<tr><th>${k}</th><td>${raw ? v : escapeHtml(v)}</td></tr>`).join('') + '</table>';
 
   if (node.bits) {
@@ -43,7 +44,7 @@ export function renderDetails(el, node, bytes) {
     for (const b of node.bits) {
       const width = b.msb - b.lsb + 1;
       const range = width === 1 ? `${b.msb}` : `${b.msb}–${b.lsb}`;
-      html += `<tr><td>${range}</td><td>${escapeHtml(b.name)}</td><td><code>${b.value.toString(2).padStart(width, '0')}</code></td><td>${escapeHtml(b.meaning)}</td></tr>`;
+      html += `<tr><td>${range}</td><td>${abbrHtml(b.name)}</td><td><code>${b.value.toString(2).padStart(width, '0')}</code></td><td>${abbrHtml(b.meaning)}</td></tr>`;
     }
     html += '</table>';
   }
