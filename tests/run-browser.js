@@ -2,6 +2,7 @@
 
 import { runAll } from './harness.js';
 import './ogg.test.js';
+import './abbr.test.js';
 
 async function fixture(path) {
   const res = await fetch(path);

@@ -185,7 +185,7 @@ test('sniff accepts Opus and Vorbis, and rejects other files with a reason', () 
 test('findDeepestAt picks the smallest node at an offset', () => {
   const r = parseOgg(opusFile());
   eq(findDeepestAt(r.root, 5).label, 'Header type', 'flags byte');
-  eq(findDeepestAt(r.root, 22).label, 'CRC checksum', 'crc byte');
+  eq(findDeepestAt(r.root, 22).label, 'CRC', 'crc byte');
   eq(findDeepestAt(r.root, 27).label, 'Lacing value 0', 'segment table');
   eq(findDeepestAt(r.root, 30).type, 'packet', 'packet data selects the logical packet');
   eq(findDeepestAt(r.root, 0, 27).type, 'pageHeader', 'span lookup');
@@ -197,7 +197,7 @@ test('Every page header field node maps to the right bytes', () => {
   const hdr = childrenOf(pageNode)[0];
   eq(childrenOf(hdr).map(f => [f.label, f.ranges[0][0] - r.pages[2].offset, f.ranges[0][1]]), [
     ['Capture pattern', 0, 4], ['Version', 4, 1], ['Header type', 5, 1], ['Granule position', 6, 8],
-    ['Bitstream serial number', 14, 4], ['Page sequence number', 18, 4], ['CRC checksum', 22, 4], ['Page segments', 26, 1],
+    ['Bitstream serial number', 14, 4], ['Page sequence number', 18, 4], ['CRC', 22, 4], ['Page segments', 26, 1],
   ], 'fields');
 });
 

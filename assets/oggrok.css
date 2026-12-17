@@ -58,7 +58,8 @@ code { font-family: var(--mono); }
   background: var(--panel);
 }
 .topbar h1 { margin: 0; font-size: 1.4em; font-family: var(--mono); }
-.topbar h1 abbr { text-decoration: none; }
+/* Acronyms (D24): dotted underline, expansion on hover. */
+abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .tagline { color: var(--muted); }
 .btn {
   display: inline-block;
