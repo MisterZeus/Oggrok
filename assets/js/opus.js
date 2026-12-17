@@ -33,7 +33,6 @@ const BANDWIDTH = {
   SWB: 'super-wideband (12 kHz)', FB: 'fullband (20 kHz)',
 };
 export const BANDWIDTH_NAME = BANDWIDTH;
-const BW_SHORT = { NB: 'narrowband', MB: 'medium-band', WB: 'wideband', SWB: 'super-wideband', FB: 'fullband' };
 
 /** Mode, bandwidth and frame size (in 48 kHz samples) of a TOC configuration number 0–31. */
 export function tocConfig(config) {
@@ -201,7 +200,7 @@ function audioSummary(res) {
   if (!r || (res.error && r.frames.length === 0 && res.parts.length === 1)) return res.error ? 'malformed' : '';
   const c = tocConfig(r.config);
   const frames = r.count > 1 ? ` × ${r.count}` : '';
-  return `${c.mode} ${BW_SHORT[c.bandwidth]} ${ms(c.frameSamples)}${frames}${r.stereo ? ' stereo' : ' mono'}${res.error ? ' · malformed' : ''}`;
+  return `${c.mode} ${c.bandwidth} ${ms(c.frameSamples)}${frames}${r.stereo ? ' stereo' : ' mono'}${res.error ? ' · malformed' : ''}`;
 }
 
 // ---------------------------------------------------------------- OpusHead (RFC 7845 §5.1)
@@ -215,11 +214,11 @@ const VORBIS_ORDER = [
   ['mono'],
   ['left', 'right'],
   ['left', 'center', 'right'],
-  ['front left', 'front right', 'rear left', 'rear right'],
-  ['front left', 'front center', 'front right', 'rear left', 'rear right'],
-  ['front left', 'front center', 'front right', 'rear left', 'rear right', 'LFE'],
-  ['front left', 'front center', 'front right', 'side left', 'side right', 'rear center', 'LFE'],
-  ['front left', 'front center', 'front right', 'side left', 'side right', 'rear left', 'rear right', 'LFE'],
+  ['FL', 'FR', 'RL', 'RR'],
+  ['FL', 'FC', 'FR', 'RL', 'RR'],
+  ['FL', 'FC', 'FR', 'RL', 'RR', 'LFE'],
+  ['FL', 'FC', 'FR', 'SL', 'SR', 'RC', 'LFE'],
+  ['FL', 'FC', 'FR', 'SL', 'SR', 'RL', 'RR', 'LFE'],
 ];
 
 const FAMILY_NAME = {
@@ -383,7 +382,7 @@ export function parseOpusTags(d, map) {
       display: keep ? 'first byte has bit 0 set: editors should keep this data' : 'first byte has bit 0 clear: may be discarded',
     }));
   }
-  if (d.length > 125829120) issues.push(map.issue('warning', 'Comment header is larger than 120 MB', SPEC_TAGS, 0, 8));
+  if (d.length > 125829120) issues.push(map.issue('warning', 'Comment header is larger than 120 MiB', SPEC_TAGS, 0, 8));
   return { vendor: c.vendor, comments: c.comments, nodes, issues };
 }
 

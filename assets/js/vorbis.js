@@ -15,7 +15,7 @@ const SPEC_CODEBOOK = 'Vorbis I spec §3.2.1';
 const SPEC_AUDIO = 'Vorbis I spec §4.3.1';
 const SPEC_OGG = 'Vorbis I spec §A.2';
 
-const TYPE_NAME = { 1: 'identification header', 3: 'comment header', 5: 'setup header' };
+const TYPE_NAME = { 1: 'ID header', 3: 'comment header', 5: 'setup header' };
 
 /** Type byte and "vorbis" magic: the start of every header packet. */
 function commonHeader(d, map, nodes) {
@@ -129,7 +129,7 @@ export function parseVorbisSetup(d, map) {
 
 // ---------------------------------------------------------------- stream analysis
 
-const EXPECTED = ['Vorbis identification header', 'Vorbis comment header', 'Vorbis setup header'];
+const EXPECTED = ['Vorbis ID header', 'Vorbis comment header', 'Vorbis setup header'];
 
 /**
  * Checks a Vorbis logical stream once, at parse time: the three header packets, their

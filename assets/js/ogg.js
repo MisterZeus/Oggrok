@@ -51,7 +51,7 @@ function headerPacketKind(head) {
   const has = s => head.length >= s.length && startsWith(head, 0, s);
   if (has('OpusHead')) return 'OpusHead';
   if (has('OpusTags')) return 'OpusTags';
-  if (has('\x01vorbis')) return 'Vorbis identification header';
+  if (has('\x01vorbis')) return 'Vorbis ID header';
   if (has('\x03vorbis')) return 'Vorbis comment header';
   if (has('\x05vorbis')) return 'Vorbis setup header';
   return null;
