@@ -424,7 +424,7 @@ function buildTree(bytes, name, pages, junk, streams) {
   for (const s of streams) {
     const linkText = chained ? ` · chain link ${s.link + 1}` : '';
     const sn = makeNode('stream', `Stream 0x${hexN(s.serial)} · ${s.codec} · ${fmtInt(s.packets.length)} packets${linkText}`,
-      mergeRanges(s.pages.map(p => [p.offset, p.length])), { expanded: true, value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
+      mergeRanges(s.pages.map(p => [p.offset, p.length])), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
     sn.issues = s.issues;
     sn.issueCount = s.issues.length + s.packets.reduce((n, p) => n + p.issues.length, 0);
     addGrouped(sn, s.packets, {
@@ -439,7 +439,7 @@ function buildTree(bytes, name, pages, junk, streams) {
 
   // Physical view
   const items = [...pages, ...junk].sort((a, b) => a.offset - b.offset);
-  const pagesNode = addChild(root, makeNode('pages', `Pages (${fmtInt(pages.length)})`, [[0, bytes.length]]));
+  const pagesNode = addChild(root, makeNode('pages', `Ogg pages (${fmtInt(pages.length)})`, [[0, bytes.length]], { expanded: true }));
   addGrouped(pagesNode, items, {
     build: it => (it.kind ? junkNode(it) : pageNode(bytes, it, multiplexed)),
     groupLabel: slice => {
