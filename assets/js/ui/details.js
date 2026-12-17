@@ -1,7 +1,7 @@
 // Details of the selected node, and the file's issue list.
 
 import { escapeHtml, fmtOffset, fmtInt, hex2, hexN } from '../bytes.js';
-import { nodeStart, nodeSize } from '../node.js';
+import { nodeStart, nodeSize, innerCounts, totalCount, countIssues } from '../node.js';
 import { abbrHtml } from '../abbr.js';
 
 const MAX_PREVIEW = 16;
@@ -14,6 +14,14 @@ const SEV_RANK = { error: 0, warning: 1, info: 2 };
 function sortIssues(issues) {
   return issues.slice().sort((a, b) =>
     (SEV_RANK[a.severity] ?? 3) - (SEV_RANK[b.severity] ?? 3) || a.offset - b.offset || a.length - b.length);
+}
+
+const plural = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? '' : 's'}`;
+
+/** "2 errors, 1 info message": the non-zero counts, or '' when all are zero. */
+function countsText(c) {
+  return [[c.error, 'error'], [c.warning, 'warning'], [c.info, 'info message']]
+    .filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
 }
 
 function issueHtml(i) {
@@ -59,15 +67,13 @@ export function renderDetails(el, node, bytes) {
   if (node.issues.length) {
     html += '<h4>Issues</h4><ul class="issue-list">' + sortIssues(node.issues).map(i => `<li>${issueHtml(i)}</li>`).join('') + '</ul>';
   }
-  const inner = node.issueCount - node.issues.length;
-  if (inner > 0) html += `<p class="muted">${fmtInt(inner)} more issue(s) inside this item.</p>`;
+  const inner = innerCounts(node);
+  if (totalCount(inner) > 0) html += `<p class="muted">Inside this item: ${countsText(inner)}.</p>`;
   el.innerHTML = html;
 }
 
 export function renderIssues(listEl, countEl, issues, onPick) {
-  const errors = issues.filter(i => i.severity === 'error').length;
-  const warnings = issues.filter(i => i.severity === 'warning').length;
-  countEl.textContent = issues.length ? `${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}` : '';
+  countEl.textContent = countsText(countIssues(issues));
   if (!issues.length) { listEl.innerHTML = '<li class="muted">No issues found.</li>'; return; }
   const shown = sortIssues(issues).slice(0, MAX_ISSUES);
   listEl.innerHTML = shown.map((i, k) => `<li data-k="${k}"><span class="at">0x${hexN(i.offset)}</span> ${issueHtml(i)}</li>`).join('')

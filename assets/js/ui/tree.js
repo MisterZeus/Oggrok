@@ -1,7 +1,7 @@
 // Virtualised, collapsible structure tree.
 
 import { VirtualList } from './vlist.js';
-import { childrenOf, hasChildren, ancestors } from '../node.js';
+import { childrenOf, hasChildren, ancestors, innerCounts, totalCount } from '../node.js';
 import { abbrHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
@@ -9,6 +9,19 @@ const INDENT = 14;
 const EXPAND_LIMIT = 2000;
 // Node types whose value is shown after the label.
 const VALUE_TYPES = new Set(['field', 'lacing', 'toc', 'comment']);
+const SEVERITIES = [['error', 'error'], ['warning', 'warning'], ['info', 'info message']];
+
+/** One circled count per severity for the issues inside a node (not its own issues). */
+function badgesHtml(node) {
+  if (totalCount(node.issueCounts) === node.issues.length) return '';
+  const inner = innerCounts(node);
+  let html = '';
+  for (const [sev, word] of SEVERITIES) {
+    const n = inner[sev];
+    if (n > 0) html += `<span class="badge badge-${sev}" title="${n} ${word}${n === 1 ? '' : 's'} inside">${n}</span>`;
+  }
+  return html;
+}
 
 export function worstSeverity(issues) {
   if (issues.some(i => i.severity === 'error')) return 'error';
@@ -157,8 +170,7 @@ export class TreeView {
       const sev = worstSeverity(node.issues);
       const value = VALUE_TYPES.has(node.type)
         ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
-      const inner = node.issueCount - node.issues.length;
-      const badge = inner > 0 ? `<span class="badge" title="${inner} issue(s) inside">${inner}</span>` : '';
+      const badge = badgesHtml(node);
       html += `<div class="trow${node === this.selected ? ' selected' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px">`
         + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}${badge}</div>`;
     }

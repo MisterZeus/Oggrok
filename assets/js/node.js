@@ -1,16 +1,44 @@
 // The node tree that the parser produces and the views render.
 //
 // A node: { type, label, ranges: [[offset, length], ...], value, display, bits,
-//           children, lazy, issues, issueCount, parent, expanded }
+//           children, lazy, issues, issueCounts, parent, expanded }
 // `lazy` is an optional function that builds the children on first use, so that
 // big files do not need a node for every lacing value or packet up front.
-// `issueCount` counts issues in the node's whole subtree (including unbuilt lazy children).
+// `issueCounts` ({error, warning, info}) counts issues in the node's whole subtree, by
+// severity (including unbuilt lazy children). Nodes with no issues share ZERO_COUNTS.
+
+export const ZERO_COUNTS = Object.freeze({ error: 0, warning: 0, info: 0 });
+
+/** Adds `issues` to the counts `into` (a fresh object by default); unknown severities count as info. */
+export function countIssues(issues, into = { error: 0, warning: 0, info: 0 }) {
+  for (const i of issues) {
+    if (i.severity === 'error') into.error++;
+    else if (i.severity === 'warning') into.warning++;
+    else into.info++;
+  }
+  return into;
+}
+
+/** Adds the counts `c` to `into`; returns `into`. */
+export function addCounts(into, c) {
+  into.error += c.error; into.warning += c.warning; into.info += c.info;
+  return into;
+}
+
+/** Counts in `node`'s subtree, not counting the node's own issues. */
+export function innerCounts(node) {
+  const own = countIssues(node.issues);
+  const c = node.issueCounts;
+  return { error: c.error - own.error, warning: c.warning - own.warning, info: c.info - own.info };
+}
+
+export function totalCount(c) { return c.error + c.warning + c.info; }
 
 export function makeNode(type, label, ranges = [], extra = {}) {
   return {
     type, label, ranges,
     value: undefined, display: undefined, bits: undefined,
-    children: [], lazy: null, issues: [], issueCount: 0,
+    children: [], lazy: null, issues: [], issueCounts: ZERO_COUNTS,
     parent: null, expanded: false,
     ...extra,
   };
@@ -96,7 +124,7 @@ export function findDeepestAt(root, offset, length = 1) {
 /**
  * Put `items` under `parent`, in lazily built groups of `size` when there are more than `size`.
  * `build(item)` makes the node for one item; `groupLabel(slice, startIndex)` labels a group.
- * `rangesOf(item)` and `issuesOf(item)` let groups know their bytes and issue count before they are built.
+ * `rangesOf(item)` and `issuesOf(item)` (an item's issue list) let groups know their bytes and issue counts before they are built.
  */
 export function addGrouped(parent, items, { size = 100, build, groupLabel, rangesOf, issuesOf, groupType = 'group' }) {
   if (items.length <= size) {
@@ -106,7 +134,9 @@ export function addGrouped(parent, items, { size = 100, build, groupLabel, range
   for (let i = 0; i < items.length; i += size) {
     const slice = items.slice(i, i + size);
     const g = makeNode(groupType, groupLabel(slice, i), mergeRanges(slice.flatMap(rangesOf)));
-    g.issueCount = slice.reduce((n, it) => n + issuesOf(it), 0);
+    const counts = { error: 0, warning: 0, info: 0 };
+    for (const it of slice) countIssues(issuesOf(it), counts);
+    g.issueCounts = counts;
     g.lazy = () => slice.map(build);
     addChild(parent, g);
   }
@@ -115,7 +145,7 @@ export function addGrouped(parent, items, { size = 100, build, groupLabel, range
 /**
  * Hands each issue to the smallest node among `nodes` and their descendants that contains
  * the issue's first byte and is at least as long as the issue (a descendant wins a tie).
- * Sets `issueCount` on every node in those subtrees. Returns the issues that fit nowhere.
+ * Sets `issueCounts` on every node in those subtrees. Returns the issues that fit nowhere.
  */
 export function placeIssues(nodes, issues) {
   const rest = [];
@@ -131,7 +161,11 @@ export function placeIssues(nodes, issues) {
     for (const n of nodes) visit(n);
     if (best) best.issues.push(i); else rest.push(i);
   }
-  const count = n => (n.issueCount = n.issues.length + n.children.reduce((k, c) => k + count(c), 0));
+  const count = n => {
+    const c = countIssues(n.issues);
+    for (const k of n.children) addCounts(c, count(k));
+    return (n.issueCounts = c);
+  };
   for (const n of nodes) count(n);
   return rest;
 }
