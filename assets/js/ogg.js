@@ -5,12 +5,13 @@
 import { ByteReader, hexN, fmtInt, startsWith } from './bytes.js';
 import { oggPageCrc } from './crc32.js';
 import { makeNode, addChild, addField, addGrouped, mergeRanges, placeIssues } from './node.js';
-import { issue, NO_ISSUES, addIssue, FLAG_CONTINUED, FLAG_BOS, FLAG_EOS } from './packet.js';
+import { issue, NO_ISSUES, addIssue, FLAG_CONTINUED, FLAG_BOS, FLAG_EOS, isNegativeGranule, granuleHex } from './packet.js';
 import { analyzeOpus, opusPacketChildren, opusPacketSummary, opusStreamSummary } from './opus.js';
 import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary } from './vorbis.js';
 
 const SPEC_PAGE = 'RFC 3533 §6';
 const SPEC_MUX = 'RFC 3533 §4';
+const SPEC_OPUS_FILE = 'RFC 7845 §9';
 const CAPTURE = 'OggS';
 const HEADER_LEN = 27;
 const FLAG_RESERVED = 0xf8;
@@ -251,11 +252,21 @@ function assembleStreams(bytes, pages) {
       if (s) {
         page.issues.push(issue('error', `BOS page for serial 0x${hexN(page.serial)}, which has already started`, SPEC_PAGE, page.offset + 5, 1, 'flags'));
       } else {
-        if (active.size === 0 && streams.length > 0) { link++; sawDataInLink = false; }
-        else if (sawDataInLink) {
+        s = newStream(page.serial, link, page, bytes);
+        // Open streams of the current link. One left unfinished in an earlier link (by the
+        // Opus rule below) does not hold the next link back.
+        const open = [...active.values()].filter(x => x.link === link);
+        const openOpus = open.find(x => x.codec === 'Opus');
+        if (open.length === 0 && streams.length > 0) { link++; sawDataInLink = false; }
+        else if (sawDataInLink && s.codec === 'Opus' && openOpus) {
+          // An Ogg Opus link holds exactly one Opus stream, so an Opus BOS after data pages,
+          // while another Opus stream has not ended, starts the next chain link (D32).
+          link++; sawDataInLink = false;
+          page.issues.push(issue('warning', `BOS page while stream 0x${hexN(openOpus.serial)} has not ended (no EOS page): read as the start of chain link ${link + 1}, since an Ogg Opus link holds one Opus stream`, SPEC_OPUS_FILE, page.offset + 5, 1, 'flags'));
+        } else if (sawDataInLink) {
           page.issues.push(issue('warning', 'BOS page after data pages: all BOS pages of multiplexed streams must come first', SPEC_MUX, page.offset + 5, 1, 'flags'));
         }
-        s = newStream(page.serial, link, page, bytes);
+        s.link = link;
         active.set(page.serial, s);
         streams.push(s);
       }
@@ -393,7 +404,7 @@ function checkGranule(s, page) {
   } else if (page.completesPacket && g === -1n) {
     page.issues.push(issue('error', 'A packet ends on this page, but its granule position is -1', SPEC_PAGE, ...field, 'granule'));
   }
-  if (g !== -1n) {
+  if (g !== -1n && !isNegativeGranule(g)) {   // the codec layer reports negative granules (D32)
     if (s.lastGranule !== null && g < s.lastGranule) {
       page.issues.push(issue('warning', `Granule position goes backwards, from ${s.lastGranule} to ${g}`, SPEC_PAGE, ...field, 'granule'));
     }
@@ -529,7 +540,9 @@ function pageChildren(bytes, page) {
     ],
   }), 'flags');
   withIssues(addField(hdr, 'Granule position', o + 6, 8, page.granule,
-    page.granule === -1n ? '-1 (no packet ends on this page)' : page.granule.toString()), 'granule');
+    page.granule === -1n ? '-1 (no packet ends on this page)'
+      : isNegativeGranule(page.granule) ? `${page.granule} (stored as ${granuleHex(page.granule)}): negative, so invalid`
+        : page.granule.toString()), 'granule');
   withIssues(addField(hdr, 'Bitstream serial number', o + 14, 4, page.serial, `${page.serial} (0x${hexN(page.serial)})`), 'serial');
   withIssues(addField(hdr, 'Page sequence number', o + 18, 4, page.sequence, String(page.sequence)), 'sequence');
   const crcText = page.crcComputed === null ? 'not checked (page truncated)'

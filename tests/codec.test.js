@@ -10,6 +10,7 @@ import { parseOgg } from '../assets/js/ogg.js';
 import { tocConfig, parseOpusPacket, parseAudioPacket } from '../assets/js/opus.js';
 import { parsePictureBlock, validFieldName } from '../assets/js/comments.js';
 import { childrenOf, findDeepestAt } from '../assets/js/node.js';
+import { granuleHex } from '../assets/js/packet.js';
 
 const messages = r => r.issues.map(i => `${i.severity}: ${i.message}`);
 const has = (r, severity, text) => r.issues.some(i => i.severity === severity && i.message.includes(text));
@@ -76,7 +77,7 @@ test('Multistream audio packets use self-delimiting framing for all but the last
 test('OpusHead with mapping family 1 (5.1 surround) decodes its channel mapping table', () => {
   const head = opusHead({ channels: 6, family: 1, table: [4, 2, 0, 4, 1, 2, 3, 5] });
   const r = parseOgg(opusStream({ head }));
-  eq(messages(r).filter(m => !m.includes('no EOS')), [], 'issues');
+  eq(messages(r).filter(m => !m.includes('no EOS') && !m.includes('No audio data')), [], 'issues');
   const h = r.streams[0].opus.head;
   eq([h.channels, h.family, h.streams, h.coupled, h.mapping], [6, 1, 4, 2, [0, 4, 1, 2, 3, 5]], 'head');
   const packet = childrenOf(childrenOf(childrenOf(r.root)[0])[0])[0];
@@ -221,10 +222,10 @@ test('A packet spanning pages: codec fields map to file bytes in both pages', ()
 
 // ---------------------------------------------------------------- Vorbis (D17)
 
-const vorbisFile = (id = VORBIS_ID, comment = VORBIS_COMMENT, setup = VORBIS_SETUP, audio = [Uint8Array.of(0x00, 1, 2)]) => concat(
+const vorbisFile = (id = VORBIS_ID, comment = VORBIS_COMMENT, setup = VORBIS_SETUP, audio = [Uint8Array.of(0x00, 1, 2)], granule = 2048n) => concat(
   page({ flags: BOS, sequence: 0, packets: [id] }),
   page({ sequence: 1, packets: [comment, setup] }),
-  page({ flags: EOS, sequence: 2, granule: 2048n, packets: audio }),
+  page({ flags: EOS, sequence: 2, granule, packets: audio }),
 );
 
 test('Vorbis headers decode, with no issues on a valid stream', () => {
@@ -270,6 +271,50 @@ test('Chained files group the logical view by chain link', () => {
   const links = childrenOf(childrenOf(r.root)[0]);
   eq(links.map(n => [n.type, n.label]), [['link', 'Chain link 1 · Opus'], ['link', 'Chain link 2 · Opus']], 'links');
   eq(childrenOf(links[1]).map(n => n.label.slice(0, 17)), ['Stream 0x00000008'], 'stream under its link');
+});
+
+// ---------------------------------------------------------------- negative granules, empty streams, late Opus BOS (D32)
+
+test('A negative granule position (other than -1) is an Opus error and a Vorbis warning', () => {
+  eq(granuleHex(-230100481n), '0xFFFFFFFFF248F1FF', 'stored form');
+  let r = parseOgg(opusStream({ audio: [
+    { packets: audio20(2), granule: 1920n, flags: 0 },
+    { packets: audio20(1), granule: -230100481n, flags: 0 },
+    { packets: audio20(1), granule: 3840n },
+  ] }));
+  eq(messages(r), ['error: Granule position -230100481 (stored as 0xFFFFFFFFF248F1FF) is negative: granule positions are non-negative, and only -1 has a meaning (no packet completes on the page)'],
+    'one issue: no "goes backwards", no continuity error on or after it');
+  eq(r.streams[0].opus.lastGranule, 3840n, 'last granule skips the negative one');
+  const hdr = childrenOf(childrenOf(childrenOf(r.root)[1])[3])[0];
+  const field = childrenOf(hdr).find(n => n.label.startsWith('Granule position'));
+  assert(field.display.includes('0xFFFFFFFFF248F1FF') && field.issues.length === 1, 'field shows the stored value, with the issue');
+
+  r = parseOgg(opusStream({ audio: [{ packets: audio20(1), granule: -1n, flags: 0 }, { packets: audio20(1), granule: 1920n }] }));
+  assert(!has(r, 'error', 'is negative'), '-1 is not negative in this sense');
+
+  r = parseOgg(vorbisFile(VORBIS_ID, VORBIS_COMMENT, VORBIS_SETUP, [Uint8Array.of(0x00, 1, 2)], -2048n));
+  assert(has(r, 'warning', 'Granule position -2048 (stored as 0xFFFFFFFFFFFFF800) is negative'), 'Vorbis warning');
+  assert(!r.issues.some(i => i.severity === 'error'), 'no Vorbis error');
+});
+
+test('A stream with headers but no audio data is a warning', () => {
+  let r = parseOgg(concat(page({ flags: BOS, packets: [OPUS_HEAD] }), page({ flags: EOS, sequence: 1, packets: [OPUS_TAGS] })));
+  eq(messages(r), ['warning: No audio data: the stream ends after its headers'], 'Opus');
+  r = parseOgg(concat(page({ flags: BOS, packets: [VORBIS_ID] }), page({ flags: EOS, sequence: 1, packets: [VORBIS_COMMENT, VORBIS_SETUP] })));
+  eq(messages(r), ['warning: No audio data: the stream ends after its headers'], 'Vorbis');
+  eq(messages(parseOgg(opusFile())), [], 'not for a stream with audio');
+});
+
+test('An Opus BOS after data pages, while another Opus stream is open, starts a new chain link', () => {
+  const unfinished = opusStream({ serial: 7, audio: [{ packets: audio20(1), granule: 960n, flags: 0 }] });
+  const r = parseOgg(concat(unfinished, opusFile({ serial: 8 }), opusFile({ serial: 9 })));
+  eq(r.streams.map(s => [s.serial, s.link]), [[7, 0], [8, 1], [9, 2]], 'links (the unfinished stream does not hold link 3 back)');
+  eq(messages(r), [
+    'warning: Stream 0x00000007 has no EOS page (file truncated, or stream unfinished)',
+    'warning: BOS page while stream 0x00000007 has not ended (no EOS page): read as the start of chain link 2, since an Ogg Opus link holds one Opus stream',
+  ], 'issues');
+  const links = childrenOf(childrenOf(r.root)[0]);
+  eq(links.map(n => n.label), ['Chain link 1 · Opus', 'Chain link 2 · Opus', 'Chain link 3 · Opus'], 'tree');
 });
 
 // ---------------------------------------------------------------- Opus conformance vectors

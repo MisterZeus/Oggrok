@@ -6,7 +6,7 @@
 
 import { addChild } from './node.js';
 import { fmtInt, hexN } from './bytes.js';
-import { issue, addIssue, packetData, PacketMap, u16, i16, u32, FLAG_EOS } from './packet.js';
+import { issue, addIssue, packetData, PacketMap, u16, i16, u32, FLAG_EOS, isNegativeGranule, granuleHex } from './packet.js';
 import { parseComments } from './comments.js';
 
 const SPEC_PACKET = 'RFC 6716 §3';
@@ -440,6 +440,12 @@ export function analyzeOpus(bytes, s) {
     }
   }
 
+  // A stream that ends after its headers has nothing to play (D32).
+  if (opus.audioStart === 2 && pk.length === 2 && tags.complete) {
+    const last = s.pages.at(-1);
+    s.issues.push(issue('warning', 'No audio data: the stream ends after its headers', SPEC_LAYOUT, last.offset, last.length));
+  }
+
   // Audio packets: validate, and add up the samples that complete on each page.
   const n = s.pages.length;
   const pageSamples = new Float64Array(n);
@@ -475,9 +481,15 @@ export function analyzeOpus(bytes, s) {
     if (pg.sequence !== ((s.pages[i - 1].sequence + 1) >>> 0)) broken = true;
     if (!pg.completesPacket || pg.granule === -1n) continue;
     const g = pg.granule;
+    const field = (sev, msg, spec) => pg.issues.push(issue(sev, msg, spec, pg.offset + 6, 8, 'granule'));
+    if (isNegativeGranule(g)) {
+      // Not a usable position: no continuity check against it, and it is not the stream's end (D32).
+      field('error', `Granule position ${g} (stored as ${granuleHex(g)}) is negative: granule positions are non-negative, and only -1 has a meaning (no packet completes on the page)`, SPEC_INITIAL);
+      broken = true;
+      continue;
+    }
     opus.lastGranule = g;
     const eos = pg.flags & FLAG_EOS;
-    const field = (sev, msg, spec) => pg.issues.push(issue(sev, msg, spec, pg.offset + 6, 8, 'granule'));
     if (unknown[i] || broken) { prev = g; first = false; broken = false; continue; }
     const samples = BigInt(pageSamples[i]);
     if (first) {

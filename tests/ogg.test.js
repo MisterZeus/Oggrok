@@ -150,7 +150,7 @@ test('Multiplexed streams are separated by serial', () => {
     page({ flags: EOS, serial: 1, sequence: 1, packets: [OPUS_TAGS] }),
     page({ flags: EOS, serial: 2, sequence: 1, packets: [VORBIS_COMMENT, VORBIS_SETUP] }),
   ));
-  eq(messages(r), [], 'issues');
+  eq(messages(r).filter(m => !m.includes('No audio data')), [], 'issues');
   eq(r.streams.map(s => [s.serial, s.codec, s.packets.length]), [[1, 'Opus', 2], [2, 'Vorbis', 3]], 'streams');
 });
 

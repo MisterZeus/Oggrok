@@ -5,7 +5,7 @@
 // Pure: no DOM.
 
 import { fmtInt, hexN } from './bytes.js';
-import { issue, addIssue, packetData, PacketMap, u32, i32 } from './packet.js';
+import { issue, addIssue, packetData, PacketMap, u32, i32, isNegativeGranule, granuleHex } from './packet.js';
 import { parseComments } from './comments.js';
 
 const SPEC_ID = 'Vorbis I spec §4.2.2';
@@ -186,8 +186,20 @@ export function analyzeVorbis(bytes, s) {
       addIssue(p, issue('error', 'Audio packet has its packet type bit set (1 = header); it must be 0', SPEC_AUDIO, p.ranges[0][0], 1));
     }
   }
+  // Audio page granules are sample positions, which "must be positive" (D32).
+  for (let k = headerEnd + 1; k < s.pages.length; k++) {
+    const p = s.pages[k];
+    if (isNegativeGranule(p.granule)) {
+      p.issues.push(issue('warning', `Granule position ${p.granule} (stored as ${granuleHex(p.granule)}) is negative: a valid granule position is positive, and only -1 has a meaning (no packet completes on the page)`, SPEC_OGG, p.offset + 6, 8, 'granule'));
+    }
+  }
+  if (i === 3 && pk.length === 3 && pk[2].complete) {
+    const last = s.pages.at(-1);
+    s.issues.push(issue('warning', 'No audio data: the stream ends after its headers', SPEC_OGG, last.offset, last.length));
+  }
   for (let k = s.pages.length - 1; k >= 0; k--) {
-    if (s.pages[k].granule !== -1n) { v.lastGranule = s.pages[k].granule; break; }
+    const g = s.pages[k].granule;
+    if (g !== -1n && !isNegativeGranule(g)) { v.lastGranule = g; break; }
   }
 }
 
