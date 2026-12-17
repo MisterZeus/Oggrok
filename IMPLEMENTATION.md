@@ -9,7 +9,7 @@ This file is the decision log and the roadmap. Add new decisions to the log with
 Decided in the planning session on 2026-12-16.
 
 | # | Topic | Decision |
-|---|-------|----------|
+| --- | ------- | ---------- |
 | D1 | Layout | **Tree + hex pane.** The left pane is a collapsible structure tree and the right pane is a hex dump. Selecting a tree node highlights its bytes. Clicking a byte selects the deepest node that contains it. A details panel shows the selected node. |
 | D2 | Parse depth | **Down to Opus TOC and frame level.** That covers Ogg pages, the segment table, packet reassembly, a full decode of OpusHead and OpusTags, and for each audio packet the TOC byte and frame count/lengths (RFC 6716 §3). There is no range-coder, SILK or CELT decoding. |
 | D3 | Large files | **Virtualised views.** The structure of the whole file is parsed up front. The hex and tree panes render only the visible rows. Files of 100 MB or more should stay smooth. |
@@ -30,11 +30,12 @@ Decided in the planning session on 2026-12-16.
 | D18 | First test file (2026-12-16, revised the same day) | **`assets/ehren-paper_lights-96.opus` is the first test file.** It replaces the planned `assets/sound.opus`, which was never present. The expected values for tests are listed under "Reference file" below. |
 | D19 | Test files stay local (2026-12-16) | **Sample audio is not committed.** `assets/*.opus` is gitignored. Tests that need a sample file are skipped when it is missing (for example on GitHub Pages). Ogg behaviour that must always be tested uses synthetic pages from `tests/builder.js`. |
 | D20 | Implementation details settled in Phase 1 (2026-12-16) | (a) **Acceptance (refines D16):** a file is accepted if *any* of its leading BOS packets is Opus or Vorbis, not only the first, so files with an Ogg Skeleton stream first still open. (b) **Tree (realises D10):** the logical view lists streams in BOS order, labelled with their chain link number when the file is chained. This is not a serial → links hierarchy, because chained links normally have different serials. (c) **Hex → tree:** a click selects the *smallest* node containing the byte. On a size tie, a descendant beats its ancestor, and otherwise the logical view beats the physical view. (d) **Lazy nodes:** page children, lacing values and packet groups are built on first expansion or lookup, so the node count stays small for big files. (e) **Resync:** non-Ogg bytes and corrupt pages become "junk" items with an error. A page counts as corrupt when its CRC fails and its length does not lead to another `OggS`, or when its header runs past the end of the file while a valid page follows. |
+| D21 | Hex row width range (2026-12-17, amends D13 and D14) | **Widths are 1, 2, 4, 8, 16, 32 or 64 bytes per row, default 8.** A saved value outside that list falls back to 8. A saved 16 from before this change is still valid, so it is kept. |
 
 ### Defaults chosen by Claude (not yet discussed, so challenge them if you disagree)
 
 | # | Topic | Default |
-|---|-------|---------|
+| --- | ------- | --------- |
 | C1 | Non-contiguous nodes | A packet that spans pages lives in several byte ranges, so a node holds `ranges: [[offset, length], ...]`, not a single range. |
 | C2 | Hex row width | *Replaced by D13.* Rows keep an offset column and an ASCII column. |
 | C3 | Parsing thread | Parse on the main thread at first. Move the parser to a Worker only if large files measurably freeze the UI. The CSP would then need `worker-src 'self'`. |
@@ -45,7 +46,7 @@ Decided in the planning session on 2026-12-16.
 
 ### Planned file layout
 
-```
+```plaintext
 index.html                 page shell (CSP meta stays), <script type="module" src="assets/js/main.js">
 assets/oggrok.css
 assets/js/
@@ -89,7 +90,7 @@ The parse result is `{ root, pages[], streams{serial → {links[], packets[]}}, 
 
 ### Tree shape
 
-```
+```plaintext
 File
 ├─ Stream serial 0x…  (Opus)
 │  └─ Link 0          (chained streams only; otherwise omitted)
@@ -108,6 +109,7 @@ There are two views of the same bytes. The *logical* view shows streams → pack
 These checks produce issues. They do not stop parsing.
 
 **Ogg (RFC 3533)**
+
 - The capture pattern is `OggS`, and the version is 0. On a mismatch, resync by scanning for the next `OggS` and report the skipped bytes.
 - The CRC-32 matches. Compute it with the CRC field zeroed.
 - Page sequence numbers are contiguous per serial.
@@ -116,6 +118,7 @@ These checks produce issues. They do not stop parsing.
 - The last page's segment table does not end mid-packet (truncated file).
 
 **Ogg Opus mapping (RFC 7845, RFC 8486)**
+
 - OpusHead: the magic is correct, the version's major nibble is 0, channels ≥ 1, mapping family 0 implies channels ≤ 2, the family 1/2/3 tables are consistent, and output gain and pre-skip are decoded.
 - OpusHead fills the first page alone, and OpusTags starts on the second page. Audio starts on a fresh page after the tags.
 - OpusTags: the magic is correct, the lengths stay in bounds, and comments are UTF-8 `KEY=value`.
@@ -132,6 +135,7 @@ Every header packet starts with a packet type byte (1, 3 or 5) followed by `vorb
 - Granule: the position counts PCM samples at `audio_sample_rate`, with no pre-skip. Duration is the last granule divided by the sample rate.
 
 **Opus packets (RFC 6716 §3.4, R1–R7)**
+
 - Packet length > 0. Frame-length coding (1–2 bytes) is valid, the code 3 count byte is valid (v, p, M), and padding is within bounds.
 - Total duration ≤ 120 ms. Code 1 has equal frame sizes, and the code 2 first-frame length is ≤ the remaining bytes.
 
@@ -140,7 +144,7 @@ Every header packet starts with a packet type byte (1, 3 or 5) followed by `vorb
 `assets/ehren-paper_lights-96.opus` ("Paper Lights" by Ehren Starks, CC BY-NC-SA 1.0, via magnatune.com). These values were checked on 2026-12-16 with an independent Python parse, and the tests should assert them:
 
 | Property | Expected |
-|----------|----------|
+| ---------- | ---------- |
 | Size | 2,629,170 bytes |
 | Pages | 231 (sequence 0–230), all CRCs valid |
 | Logical streams | 1, serial 905075526 (0x35F25B46) |
@@ -172,12 +176,14 @@ All steps below are implemented. There are 20 tests: 19 synthetic and 1 on the r
 This phase also fixes the known quirks: the global `readIndex`, drag-and-drop skipping `loadFiles`, the dropped last byte, and the undefined `parseHex`.
 
 ### Phase 2: Codec layer
+
 - OpusHead (including channel mapping families 0/1/2/3), OpusTags (including recognising `METADATA_BLOCK_PICTURE` without extracting it), and the TOC with frame parsing.
 - Vorbis identification, comment and setup headers (D17), using the shared comment parser.
 - Opus and Vorbis validation, and the bit-field breakdown in the details panel.
 - Chained-stream links.
 
 ### Phase 3: Features
+
 - Summary panel: duration (per link: Opus `(last granule − pre-skip) / 48000`, Vorbis `last granule / sample rate`), average and peak bitrate, channel count, sample rate, vendor and tags, and page and packet counts. Opus files also show the mix of modes, bandwidths and frame sizes. Vorbis files also show the nominal bitrate and block sizes.
 - Audio sync: clicking a packet or page seeks to its time, using the duration formulas above. Playback highlights the current page.
 - Search and go-to: offset (hex or decimal), page number, granule or time, and hex-byte and ASCII search.
