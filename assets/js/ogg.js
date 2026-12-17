@@ -6,8 +6,7 @@ import { ByteReader, hexN, fmtInt, startsWith } from './bytes.js';
 import { oggPageCrc } from './crc32.js';
 import { makeNode, addChild, addField, addGrouped, mergeRanges, placeIssues, countIssues, addCounts } from './node.js';
 import { issue, NO_ISSUES, addIssue, FLAG_CONTINUED, FLAG_BOS, FLAG_EOS, isNegativeGranule, granuleHex } from './packet.js';
-import { analyzeOpus, opusPacketChildren, opusPacketSummary, opusStreamSummary } from './opus.js';
-import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary } from './vorbis.js';
+import { CODECS, SUPPORTED_CODECS } from './codecs.js';
 
 const SPEC_PAGE = 'RFC 3533 §6';
 const SPEC_MUX = 'RFC 3533 §4';
@@ -15,16 +14,6 @@ const SPEC_OPUS_FILE = 'RFC 7845 §9';
 const CAPTURE = 'OggS';
 const HEADER_LEN = 27;
 const FLAG_RESERVED = 0xf8;
-const SNIFF_CODECS_ACCEPTED = ['Opus', 'Vorbis'];
-
-/**
- * Codec layers (Phase 2). `analyze` runs once per stream after packet assembly and records
- * issues; the others build tree labels and packet children lazily.
- */
-const CODECS = {
-  Opus: { analyze: analyzeOpus, children: opusPacketChildren, summary: opusPacketSummary, streamSummary: opusStreamSummary },
-  Vorbis: { analyze: analyzeVorbis, children: vorbisPacketChildren, summary: vorbisPacketSummary, streamSummary: vorbisStreamSummary },
-};
 
 /** Index of the next "OggS" at or after `from`, or -1. */
 export function findCapture(bytes, from) {
@@ -135,7 +124,8 @@ export function readPage(bytes, offset) {
 }
 
 /**
- * Quick check, from the start of a file, of whether it is an Ogg file with an Opus or Vorbis stream (D16).
+ * Quick check, from the start of a file, of whether it is an Ogg file with a stream that
+ * Oggrok decodes: Opus, Vorbis, FLAC, Theora or Speex (D16, D41).
  * Reads only the BOS pages, which RFC 3533 puts first, so a 64 KiB prefix is plenty.
  */
 export function sniff(bytes) {
@@ -148,9 +138,9 @@ export function sniff(bytes) {
     codecs.push(detectCodec(bytes, page.dataOffset, page.available));
     pos += page.length;
   }
-  if (codecs.some(c => SNIFF_CODECS_ACCEPTED.includes(c))) return { accepted: true, reason: '', codecs };
+  if (codecs.some(c => SUPPORTED_CODECS.includes(c))) return { accepted: true, reason: '', codecs };
   const found = codecs.length ? codecs.join(', ') : 'no recognisable stream';
-  return { accepted: false, reason: `Ogg, but not Opus or Vorbis (found: ${found})`, codecs };
+  return { accepted: false, reason: `Ogg, but no stream Oggrok decodes (found: ${found})`, codecs };
 }
 
 /** Parses a whole file. Never throws on bad data: problems become issues. */

@@ -6,6 +6,8 @@ import { abbrHtml } from '../abbr.js';
 import { formatTime } from '../search.js';
 import { BANDWIDTH_NAME } from '../opus.js';
 import { parsePictureBlock, pictureSummary } from '../comments.js';
+import { BLOCK_TYPE_NAME } from '../flac.js';
+import { NB_BITRATE } from '../speex.js';
 
 const MAX_STREAM_ROWS = 200;
 const MAX_TAG_VALUE = 200;
@@ -55,6 +57,59 @@ function vorbisRows(s) {
   ];
 }
 
+function flacRows(s) {
+  const f = s.flac;
+  if (!f) return [];
+  const range = (a, b, unit) => (a === b ? `${fmtInt(a)} ${unit}` : `${fmtInt(a)} to ${fmtInt(b)} ${unit}`);
+  const blocks = Object.entries(f.blocks).map(([t, n]) => `${BLOCK_TYPE_NAME[t] ?? `type ${t}`}${n > 1 ? ` × ${n}` : ''}`).join(', ');
+  return [
+    ['Channels', String(s.channels)],
+    ['Sample rate', `${fmtInt(s.rate)} Hz`],
+    ['Bits per sample', String(f.bps)],
+    ['Block size', `${range(f.minBlock, f.maxBlock, 'samples')}${f.strategy === null ? '' : f.strategy ? ' (variable)' : ' (fixed)'}`],
+    f.minFrame || f.maxFrame ? ['Frame size', f.minFrame && f.maxFrame ? range(f.minFrame, f.maxFrame, 'bytes')
+      : `${f.minFrame ? fmtInt(f.minFrame) : 'unknown'} to ${f.maxFrame ? fmtInt(f.maxFrame) : 'unknown'} bytes`] : null,
+    ['Total samples', f.totalSamples ? fmtInt(f.totalSamples) : 'not given'],
+    ['MD5', /^0+$/.test(f.md5) ? 'not given' : `<code>${f.md5}</code>`],
+    ['Mapping version', escapeHtml(f.version)],
+    ['Metadata blocks', escapeHtml(`Streaminfo${blocks ? `, ${blocks}` : ''}`)],
+    ...f.pictures.map(pic => ['Picture', escapeHtml(pictureSummary(pic))]),
+  ];
+}
+
+function theoraRows(s) {
+  const t = s.theora;
+  if (!t) return [];
+  return [
+    ['Picture', `${fmtInt(t.picw)}×${fmtInt(t.pich)} px${t.picx || t.picy ? ` at (${t.picx}, ${t.picy})` : ''} in a ${fmtInt(t.fmbw * 16)}×${fmtInt(t.fmbh * 16)} frame`],
+    ['Frame rate', `${+t.fps.toFixed(3)} fps (${fmtInt(t.frn)}/${fmtInt(t.frd)})`],
+    ['Pixel aspect ratio', t.parn && t.pard ? `${t.parn}:${t.pard}` : 'not given'],
+    ['Pixel format', t.pixelFormat],
+    ['Colour space', escapeHtml(t.colourSpace)],
+    ['Nominal bitrate', t.nombr ? `${fmtInt(t.nombr)} bit/s` : 'not given'],
+    ['Quality hint', `${t.qual} of 63`],
+    ['Keyframe granule shift', String(t.kfgshift)],
+    ['Version', `${t.vmaj}.${t.vmin}.${t.vrev}`],
+  ];
+}
+
+function speexRows(s) {
+  const x = s.speex;
+  if (!x) return [];
+  return [
+    ['Mode', escapeHtml(x.modeName)],
+    ['Channels', String(s.channels)],
+    ['Sample rate', `${fmtInt(s.rate)} Hz`],
+    ['Bitrate', x.bitrate > 0 ? `${fmtInt(x.bitrate)} bit/s` : 'not given'],
+    ['Frames', `${fmtInt(x.frameSize)} samples each, ${x.framesPerPacket} per packet`],
+    ['VBR', x.vbr ? 'yes' : 'no'],
+    ['Encoder', escapeHtml(`Speex ${x.version}`)],
+    x.extraHeaders ? ['Extra headers', String(x.extraHeaders)] : null,
+  ];
+}
+
+const CODEC_ROWS = { Opus: opusRows, Vorbis: vorbisRows, FLAC: flacRows, Theora: theoraRows, Speex: speexRows };
+
 function tagsHtml(s) {
   if (s.vendor === null && !s.comments.length) return '';
   let html = '<h4>Tags</h4>';
@@ -73,6 +128,28 @@ function tagsHtml(s) {
 }
 
 function mixHtml(s) {
+  const fm = s.flac?.mix;
+  if (fm?.frames) {
+    return '<h4>Audio frames by frame header</h4><table class="mix">'
+      + mixTable('Block size', fm.blockSize, fm.frames, k => `${fmtInt(Number(k))} samples`)
+      + mixTable('Channel coding', fm.coding, fm.frames)
+      + '</table>';
+  }
+  const tm = s.theora?.mix;
+  if (tm?.frames) {
+    return '<h4>Video frames</h4><table class="mix">'
+      + mixTable('Frame type', { keyframes: tm.key, 'inter frames': tm.inter, 'dropped (empty packet)': tm.dropped }, tm.frames)
+      + '</table>';
+  }
+  const sm = s.speex?.mix;
+  if (sm?.frames) {
+    const inband = Object.values(sm.inband).reduce((a, b) => a + b, 0);
+    return '<h4>Audio frames by mode</h4><table class="mix">'
+      + mixTable('Narrowband mode', sm.nb, sm.frames, k => `NB mode ${k} (${(NB_BITRATE[k] / 1000).toFixed(2)} kbit/s)`)
+      + (s.speex.mode > 0 ? mixTable('Wideband layers', sm.wb, sm.frames, k => (k === 'none' ? 'none' : `WB mode ${k.replace('+', ', UWB mode ')}`)) : '')
+      + (inband ? mixTable('In-band messages', sm.inband, inband) : '')
+      + '</table>';
+  }
   const m = s.opus?.mix;
   if (!m || !m.packets) return '';
   const frame = k => `${Number(k) / 48} ms`;
@@ -91,9 +168,9 @@ export function streamSummaryHtml(s, { heading = true } = {}) {
     ['Duration', durText(s.duration)],
     ['Average bitrate', `${kbps(s.bitrate)} <span class="muted">(all pages)</span>`],
     s.peakBitrate !== null ? ['Peak bitrate', `${kbps(s.peakBitrate)} <span class="muted">(over ≥ 1 s of pages)</span>`] : null,
-    ...(s.codec === 'Opus' ? opusRows(s) : s.codec === 'Vorbis' ? vorbisRows(s) : []),
+    ...(CODEC_ROWS[s.codec]?.(s) ?? []),
     ['Pages', fmtInt(s.pages)],
-    ['Packets', `${fmtInt(s.packets)}${s.audioPackets ? ` (${fmtInt(s.audioPackets)} audio)` : ''}`],
+    ['Packets', `${fmtInt(s.packets)}${s.audioPackets ? ` (${fmtInt(s.audioPackets)} ${s.media === 'video' ? 'video' : 'audio'})` : ''}`],
     ['Bytes', fmtInt(s.bytes)],
   ]);
   return html + mixHtml(s) + tagsHtml(s);

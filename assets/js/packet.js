@@ -87,6 +87,34 @@ export const u16 = (d, o) => d[o] | d[o + 1] << 8;
 export const i16 = (d, o) => (u16(d, o) << 16) >> 16;
 export const u32 = (d, o) => (d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) >>> 0;
 export const i32 = (d, o) => d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24;
+// Big-endian reads (FLAC, Theora).
+export const be16 = (d, o) => d[o] << 8 | d[o + 1];
+export const be24 = (d, o) => d[o] << 16 | d[o + 1] << 8 | d[o + 2];
+export const be32 = (d, o) => (d[o] << 24 | d[o + 1] << 16 | d[o + 2] << 8 | d[o + 3]) >>> 0;
+export const be64 = (d, o) => BigInt(be32(d, o)) << 32n | BigInt(be32(d, o + 4));
+
+/** Reads bits most significant first (FLAC, Theora and Speex pack their bits this way). */
+export class BitReader {
+  constructor(d, byteStart = 0, byteEnd = d.length) {
+    this.d = d;
+    this.pos = byteStart * 8;   // in bits
+    this.end = byteEnd * 8;
+  }
+
+  get remaining() { return this.end - this.pos; }
+
+  /** The next `n` bits (n ≤ 32) as an unsigned number. Reads past the end give 0 bits; check `remaining` first. */
+  read(n) {
+    let v = 0;
+    for (let i = 0; i < n; i++, this.pos++) {
+      const p = this.pos;
+      v = v * 2 + (p < this.end ? (this.d[p >> 3] >> (7 - (p & 7))) & 1 : 0);
+    }
+    return v;
+  }
+
+  peek(n) { const p = this.pos; const v = this.read(n); this.pos = p; return v; }
+}
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const utf8Lenient = new TextDecoder('utf-8');

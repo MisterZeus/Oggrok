@@ -3,6 +3,7 @@
 import { runAll } from './harness.js';
 import './ogg.test.js';
 import './codec.test.js';
+import './more-codecs.test.js';
 import './abbr.test.js';
 import './features.test.js';
 import './samples.test.js';
