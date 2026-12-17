@@ -58,6 +58,16 @@
 			<section class="pane tree" aria-label="Structure">
 				<div class="toolbar">
 					<h2>Structure</h2>
+					<span class="tree-filter" role="group" aria-label="Show nodes">
+						<button type="button" id="filterAll" aria-pressed="true"
+							title="Show all nodes">All</button>
+						<button type="button" class="badge badge-error" data-sev="error" aria-pressed="false" disabled
+							title="Show only nodes with errors">0</button>
+						<button type="button" class="badge badge-warning" data-sev="warning" aria-pressed="false" disabled
+							title="Show only nodes with warnings">0</button>
+						<button type="button" class="badge badge-info" data-sev="info" aria-pressed="false" disabled
+							title="Show only nodes with info messages">0</button>
+					</span>
 					<span class="tree-tools">
 						<button type="button" id="treeCollapse" aria-disabled="true"
 							title="Collapse all expanded nodes inside the selected node"
