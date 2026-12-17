@@ -6,6 +6,7 @@ import { escapeHtml, fmtInt } from './bytes.js';
 import { HexView } from './ui/hexview.js';
 import { TreeView } from './ui/tree.js';
 import { renderDetails, renderIssues } from './ui/details.js';
+import { isReload, rememberFile, recallFile, forgetFile } from './persist.js';
 
 const SNIFF_BYTES = 64 * 1024;
 
@@ -69,6 +70,7 @@ async function openFile(entry) {
     state.result = result;
     entry.parseMs = performance.now() - t0;
     showResult(entry, result);
+    rememberFile(entry.file);
   } catch (err) {
     console.error(err);
     entry.status = 'error';
@@ -170,3 +172,12 @@ window.addEventListener('drop', e => {
 
 renderFileList();
 showResult(null, null);
+
+// D22: a reload reopens the file that was shown; any other visit starts empty.
+if (isReload()) {
+  recallFile().then(file => {
+    if (file && !state.files.length) addFiles([file]);
+  });
+} else {
+  forgetFile();
+}

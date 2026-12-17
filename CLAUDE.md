@@ -23,6 +23,7 @@ Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files
   - `crc32.js`: Ogg CRC-32 (poly 0x04C11DB7, init 0, unreflected, no final XOR).
   - `node.js`: the node model `{type, label, ranges: [[offset, length]…], value, display, bits, children, lazy, issues, issueCount}`. `lazy` builds children on first use (`childrenOf`). `findDeepestAt(root, offset, length)` drives hex→tree selection.
   - `ogg.js`: `parseOgg(bytes)` → `{root, pages, junk, streams, issues}`. `sniff(prefix)` implements the D16 accept check. Pages are located through their segment tables, and the parser resyncs on non-Ogg data or corrupt pages. Packets are reassembled per serial. Streams are grouped into chain links. Validation problems become `issues`, never exceptions.
+  - `persist.js`: keeps the shown file (< 50 MiB) in IndexedDB so a page reload reopens it (D22).
   - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes.
 - The tree has two views of the same bytes: *Logical streams* (stream → packets) and *Pages* (page → header fields, segment table, packet pieces). Items are grouped in batches of 100.
 
