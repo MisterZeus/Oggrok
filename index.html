@@ -56,7 +56,17 @@
 			</section>
 
 			<section class="pane tree" aria-label="Structure">
-				<h2>Structure</h2>
+				<div class="toolbar">
+					<h2>Structure</h2>
+					<span class="tree-tools">
+						<button type="button" id="treeCollapse" aria-disabled="true"
+							title="Collapse all expanded nodes inside the selected node"
+							aria-label="Collapse all inside the selected node">&minus;</button>
+						<button type="button" id="treeExpand" aria-disabled="true"
+							title="Expand the selected node's collapsed children, one more level per click"
+							aria-label="Expand one more level inside the selected node">+</button>
+					</span>
+				</div>
 				<div id="tree" tabindex="0"></div>
 			</section>
 

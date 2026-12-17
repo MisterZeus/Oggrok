@@ -28,6 +28,16 @@ const hex = new HexView($('hex'), {
   onSelectOffset: offset => selectAt(offset, 1, 'hex'),
 });
 const tree = new TreeView($('tree'), { onSelect: node => select(node, 'tree') });
+$('treeCollapse').addEventListener('click', () => {
+  if (!state.selected) return;
+  tree.collapseInside(state.selected);
+  $('tree').focus();
+});
+$('treeExpand').addEventListener('click', () => {
+  if (!state.selected) return;
+  tree.expandInside(state.selected);
+  $('tree').focus();
+});
 
 // ---------------------------------------------------------------- files
 
@@ -128,6 +138,7 @@ function showPlayer(entry) {
 /** source: 'tree' | 'hex' | 'issues' | 'load' */
 function select(node, source) {
   state.selected = node;
+  for (const id of ['treeCollapse', 'treeExpand']) $(id).setAttribute('aria-disabled', String(!node));
   if (node) tree.select(node, source !== 'tree');
   hex.setSelection(node, source !== 'hex' && source !== 'load');
   renderDetails($('details'), node, state.result?.bytes);

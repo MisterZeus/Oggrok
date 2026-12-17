@@ -6,6 +6,7 @@ import { abbrHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
 const INDENT = 14;
+const EXPAND_LIMIT = 2000;
 // Node types whose value is shown after the label.
 const VALUE_TYPES = new Set(['field', 'lacing', 'toc', 'comment']);
 
@@ -63,6 +64,51 @@ export class TreeView {
     this.rebuild();
   }
 
+  /**
+   * Collapses every expanded node strictly inside `node`, including ones hidden under
+   * a collapsed parent; `node` itself stays as it is. Only children that are already
+   * built are walked (an unbuilt lazy node cannot have expanded descendants).
+   */
+  collapseInside(node) {
+    let changed = false;
+    const walk = n => {
+      for (const c of n.children) {
+        walk(c);
+        if (c.expanded) { c.expanded = false; changed = true; }
+      }
+    };
+    walk(node);
+    if (changed) this.afterBulkToggle();
+  }
+
+  /**
+   * Expands `node` if it is collapsed; otherwise expands every collapsed node that is
+   * currently visible inside it, i.e. one more level per call. At most EXPAND_LIMIT
+   * nodes are expanded per call (in tree order), so a whole 100 MB file cannot be
+   * expanded at once.
+   */
+  expandInside(node) {
+    if (!hasChildren(node)) return;
+    if (!node.expanded) { node.expanded = true; this.afterBulkToggle(); return; }
+    const todo = [];
+    const walk = n => {
+      for (const c of childrenOf(n)) {
+        if (todo.length >= EXPAND_LIMIT) return;
+        if (c.expanded) walk(c);
+        else if (hasChildren(c)) todo.push(c);
+      }
+    };
+    walk(node);
+    for (const c of todo) c.expanded = true;
+    if (todo.length) this.afterBulkToggle();
+  }
+
+  afterBulkToggle() {
+    this.rebuild();
+    const i = this.selected ? this.indexOf(this.selected) : -1;
+    if (i >= 0) this.list.scrollToRow(i, 'nearest');
+  }
+
   /** Marks `node` selected; with reveal, expands its ancestors and scrolls it into view. */
   select(node, reveal) {
     this.selected = node;
@@ -97,7 +143,10 @@ export class TreeView {
       default: return;
     }
     e.preventDefault();
-    if (target) this.onSelect(target);
+    if (!target) return;
+    this.onSelect(target);
+    const t = this.indexOf(target);
+    if (t >= 0) this.list.scrollToRow(t, 'nearest');
   }
 
   renderRows(first, last) {
