@@ -2,7 +2,7 @@
 // vectors, including deliberately malformed ones. They are gitignored, so the test is
 // skipped when they are absent: fetch them with `node tests/samples/fetch-samples.mjs`.
 //
-// Each entry gives the stream count and codecs, and the errors and warnings expected,
+// Each entry gives the stream count, chain link count and codecs, and the errors and warnings expected,
 // as [severity, text the message contains]. Info issues are not checked.
 // strict: every error and warning must match an expectation, and every expectation must
 // match an issue. Malformed files are not strict: only the expected issues are required.
@@ -55,14 +55,16 @@ const EXPECT = {
   // ---- Malformed Opus files (the index says what each one breaks)
   'opus/malformed/16k-sample-1.ogg': { ...O(), expect: [['error', 'First audio page: granule position']] }, // RFC 7845 §4.5
   'opus/malformed/16k-sample-2.ogg': { ...O(), expect: [['error', 'First audio page: granule position']] },
-  'opus/malformed/psycho0.opus': { expect: [['warning', 'Granule position goes backwards']] },
+  'opus/malformed/psycho0.opus': { expect: [['error', 'is negative: granule positions are non-negative']] }, // the jump to 1h20m is stored as negative granules (D32)
   'opus/malformed/psycho1.opus': { expect: [['error', '[R7]'], ['warning', 'Granule position goes backwards'], ['warning', 'Page sequence jumps']] },
-  'opus/malformed/psycho2.opus': { expect: [['warning', 'Granule position goes backwards']] },
+  'opus/malformed/psycho2.opus': { expect: [['error', 'is negative: granule positions are non-negative']] }, // final granule 0xFFFFFFFFF248F1FF (D32)
   'opus/malformed/psycho3.opus': { expect: [['error', '[R3]'], ['warning', 'Granule position goes backwards']] },
   'opus/malformed/psycho4.opus': { expect: [['error', 'Opus stream 2: Code 3 packet holds'], ['error', 'all must be equal']] },
   'opus/malformed/testcase.opus': { expect: [['error', 'Mapping family 0 allows 1 or 2 channels, not 64']] },
   'opus/malformed/fuzzer_data-20200422.opus': { expect: [['error', 'The first packet is not an OpusHead']] },
-  'opus/malformed/poc-284495aca65eaf804ed0e90966fb4d19613407d1bc2a92ca196e9249cef09fc9_min.opus': { ...O(2), expect: [] },
+  // Two links with headers only; the first is cut off by a corrupt page, so it has no EOS (D32).
+  'opus/malformed/poc-284495aca65eaf804ed0e90966fb4d19613407d1bc2a92ca196e9249cef09fc9_min.opus': {
+    ...O(2), links: 2, expect: [['warning', 'No audio data'], ['warning', 'read as the start of chain link 2']] },
   'opus/malformed/trac2324/poc.opus': { expect: [['error', 'longer than the rest of the packet']] },
   'opus/malformed/trac2325/34286806_leak-c99edf095c8159361c13c868fbf7b257371a4007-min.opus': { expect: [['error', 'longer than the rest of the packet']] },
   'opus/malformed/trac2329/testcase-5683469208387584.opus': { expect: [['error', 'Header page granule position must be 0']] },
@@ -78,10 +80,11 @@ test('Third-party sample files (Xiph Vorbis tests, Opus container vectors) give 
   for (const [path] of SAMPLES) {
     const bytes = await ctx.fixture(`tests/samples/${path}`);
     if (!bytes) { missing.push(path); continue; }
-    const { streams, codec, strict, expect = strict } = EXPECT[path];
+    const { streams, links, codec, strict, expect = strict } = EXPECT[path];
     const r = parseOgg(bytes, path);
 
     if (streams !== undefined) eq(r.streams.length, streams, `${path}: streams`);
+    if (links !== undefined) eq(new Set(r.streams.map(s => s.link)).size, links, `${path}: chain links`);
     if (codec) eq(r.streams.filter(s => s.codec !== codec).length, 0, `${path}: streams that are not ${codec}`);
 
     const issues = r.issues.filter(i => i.severity !== 'info');

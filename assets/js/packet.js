@@ -13,6 +13,12 @@ export function issue(severity, message, spec, offset, length = 1, field = undef
 // Most packets have no issues: share one frozen empty list rather than allocate one each.
 export const NO_ISSUES = Object.freeze([]);
 
+/** True for a granule position below 0 other than -1 ("no packet completes on this page"). */
+export const isNegativeGranule = g => g < -1n;
+
+/** The 64-bit field as stored, for showing a negative granule position: "0xFFFFFFFFF248F1FF". */
+export const granuleHex = g => `0x${BigInt.asUintN(64, g).toString(16).toUpperCase().padStart(16, '0')}`;
+
 export function addIssue(obj, i) {
   if (obj.issues === NO_ISSUES) obj.issues = [];
   obj.issues.push(i);
