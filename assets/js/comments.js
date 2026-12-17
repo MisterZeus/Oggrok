@@ -21,12 +21,12 @@ export const PICTURE_TYPES = [
   'publisher / studio logotype',
 ];
 
-/** True if `key` is a valid field name: ASCII 0x20–0x7D, '=' excluded, not empty. */
-export function validFieldName(key) {
+/** True if `key` is a valid field name: ASCII 0x20–0x7D (0x7E for FLAC), '=' excluded, not empty. */
+export function validFieldName(key, max = 0x7d) {
   if (!key.length) return false;
   for (let i = 0; i < key.length; i++) {
     const c = key.charCodeAt(i);
-    if (c < 0x20 || c > 0x7d || c === 0x3d) return false;
+    if (c < 0x20 || c > max || c === 0x3d) return false;
   }
   return true;
 }
@@ -67,11 +67,12 @@ export function pictureSummary(pic) {
 
 /**
  * Parses the comment block at packet offset `pos` of `d` (the packet bytes).
- * `map` is the packet's PacketMap. Options: `opus` (RFC 7845 tag checks), `framing` (Vorbis framing bit).
+ * `map` is the packet's PacketMap. Options: `opus` (RFC 7845 tag checks), `framing` (Vorbis framing bit),
+ * `spec` (the reference for messages) and `nameMax` (highest field name character: 0x7E for FLAC, RFC 9639 §8.6).
  * Returns { nodes, issues, vendor, comments: [{key, value}], end, truncated }.
  */
-export function parseComments(d, pos, map, { opus = false, framing = false } = {}) {
-  const spec = opus ? SPEC_OPUS_TAGS : SPEC_COMMENT;
+export function parseComments(d, pos, map, { opus = false, framing = false, spec: specIn = null, nameMax = 0x7d } = {}) {
+  const spec = specIn ?? (opus ? SPEC_OPUS_TAGS : SPEC_COMMENT);
   const nodes = [];
   const issues = [];
   const comments = [];
@@ -121,7 +122,7 @@ export function parseComments(d, pos, map, { opus = false, framing = false } = {
     const warn = (sev, msg, sp = spec) => own.push(map.issue(sev, msg, sp, pos + 4, len));
     if (!ok) warn('warning', 'Comment is not valid UTF-8');
     if (eq < 0) warn('warning', 'Comment has no "=": it should be NAME=value');
-    else if (!validFieldName(key)) warn('warning', `Field name "${clip(key, 40)}" is not valid: it must be non-empty ASCII 0x20–0x7D without "="`);
+    else if (!validFieldName(key, nameMax)) warn('warning', `Field name "${clip(key, 40)}" is not valid: it must be non-empty ASCII 0x20–0x${nameMax.toString(16).toUpperCase()} without "="`);
 
     let display = `${clip(key, 60)}=${clip(value, 160)}`;
     if (KEY === 'METADATA_BLOCK_PICTURE') {

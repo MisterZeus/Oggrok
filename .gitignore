@@ -402,3 +402,5 @@ assets/*.opus
 # Third-party sample files (D31), fetched by tests/samples/fetch-samples.mjs
 tests/samples/vorbis/
 tests/samples/opus/
+tests/samples/flac/
+tests/samples/ffmpeg/

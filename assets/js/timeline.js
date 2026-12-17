@@ -1,31 +1,27 @@
 // Playback times of pages and packets, for the summary, the audio sync and "go to time"
 // (Phase 3, D37). Pure: no DOM.
 //
-// A stream's times come from its granule positions: Opus (granule − start − pre-skip) / 48000,
-// Vorbis granule / sample rate. In a chained file, each link starts where the previous
-// link ended; a link lasts as long as its longest stream.
+// A stream's times come from its granule positions, through its codec layer (codecs.js):
+// Opus (granule − start − pre-skip) / 48000, Vorbis granule / sample rate, FLAC and Speex
+// (granule − start) / sample rate, Theora frames / frame rate. In a chained file, each link
+// starts where the previous link ended; a link lasts as long as its longest stream.
 
 import { isNegativeGranule } from './packet.js';
-import { opusDuration, opusPacketSamples } from './opus.js';
-import { vorbisDuration } from './vorbis.js';
-
-const OPUS_RATE = 48000;
+import { codecOf } from './codecs.js';
 
 /** True if the stream has the headers needed to turn granules into time. */
 export function isTimed(s) {
-  return (s.codec === 'Opus' && !!s.opus?.head) || (s.codec === 'Vorbis' && s.vorbis?.id?.rate > 0);
+  return (codecOf(s)?.rate(s) ?? 0) > 0;
 }
 
 /** Duration in seconds of a stream, or null if it cannot be told. */
 export function streamDuration(s) {
-  if (s.codec === 'Opus') return opusDuration(s);
-  if (s.codec === 'Vorbis') return vorbisDuration(s);
-  return null;
+  return codecOf(s)?.duration(s) ?? null;
 }
 
-/** Index (in s.pages) of the stream's first page after its header packets. */
+/** Index (in s.pages) of the stream's first page after its header packets (data pages, for video). */
 export function firstAudioPage(s) {
-  const n = s.codec === 'Opus' ? s.opus?.audioStart ?? 1 : s.vorbis?.audioStart ?? 0;
+  const n = codecOf(s)?.audioStart(s) ?? 0;
   const lastHeader = s.packets[n - 1];
   return lastHeader ? lastHeader.lastPage.streamIndex + 1 : 0;
 }
@@ -36,8 +32,7 @@ export function hasTime(page) {
 }
 
 function granuleSeconds(s, g) {
-  if (s.codec === 'Opus') return Math.max(0, Number(g - s.opus.startGranule) - s.opus.head.preSkip) / OPUS_RATE;
-  return Number(g) / s.vorbis.id.rate;
+  return codecOf(s).granuleSeconds(s, g);
 }
 
 /**
@@ -46,7 +41,7 @@ function granuleSeconds(s, g) {
  *   links: [{ index, start, duration, streams }],
  *   total,                 // seconds, all links
  *   start, end,            // Float64Array by physical page index; NaN for pages without a time
- *   order, orderEnd,       // pages of each link's first timed stream, in file order, for time → page
+ *   order, orderEnd,       // pages of each link's first timed audio stream (else first timed stream), in file order, for time → page
  * }
  * A page on which no packet ends gets the times of the page where its packet ends.
  */
@@ -71,9 +66,11 @@ export function buildTimeline(result) {
   const order = [];
   for (const l of links) {
     if (!l) continue;
-    let primary = true;
-    for (const s of l.streams) {
-      if (!isTimed(s)) continue;
+    // The play mark follows the link's first audio stream: the <audio> element plays audio,
+    // and an Ogg Theora file puts its video stream first (Theora spec §A.3.2).
+    const timed = l.streams.filter(isTimed);
+    const primary = timed.find(s => codecOf(s).media === 'audio') ?? timed[0];
+    for (const s of timed) {
       const first = firstAudioPage(s);
       let prevEnd = null;
       let waiting = [];
@@ -84,9 +81,9 @@ export function buildTimeline(result) {
         const e = l.start + granuleSeconds(s, pg.granule);
         let st = prevEnd;
         if (st === null) {
-          // First audio page: it starts its own samples before its granule.
-          const samples = s.codec === 'Opus' ? s.opus.pageSamples?.[k] ?? 0 : 0;
-          st = s.codec === 'Opus' ? Math.max(l.start, e - samples / OPUS_RATE) : l.start;
+          // First audio page: it starts its own samples before its granule, if they are known.
+          const units = codecOf(s).pageUnits(s, k);
+          st = units === null ? l.start : Math.max(l.start, e - units / codecOf(s).rate(s));
         }
         st = Math.min(st, e);   // a granule that goes backwards gives an empty span
         for (const i of waiting) { start[i] = st; end[i] = e; }
@@ -95,9 +92,8 @@ export function buildTimeline(result) {
       }
       const tail = prevEnd ?? l.start;
       for (const i of waiting) { start[i] = tail; end[i] = tail; }
-      if (primary) {
+      if (s === primary) {
         for (let k = first; k < s.pages.length; k++) order.push(s.pages[k].index);
-        primary = false;
       }
     }
   }
@@ -126,27 +122,28 @@ export function pageAtTime(tl, t) {
 export function pageTime(tl, page) { return tl.start[page.index]; }
 
 /**
- * Start time of a packet's audio, or NaN for header packets. Opus counts back from the
- * granule of the page where the packet ends, using the durations of the packets that end
- * there (RFC 7845 §4). Vorbis packet durations need the setup header (D17), so the page's
- * time span is shared evenly between the packets that end on it.
+ * Start time of a packet's audio (or video frame), or NaN for header packets. Where the codec
+ * knows packet durations (Opus, FLAC, Speex, Theora), this counts back from the granule of
+ * the page where the packet ends, using the durations of the packets that end there (as in
+ * RFC 7845 §4). Vorbis packet durations need the setup header (D17), so the page's time span
+ * is shared evenly between the packets that end on it.
  */
 export function packetTime(result, tl, packet) {
   const s = packet.stream;
   if (!isTimed(s)) return NaN;
-  const audioStart = s.codec === 'Opus' ? s.opus.audioStart : s.vorbis.audioStart;
-  if (packet.index < audioStart) return NaN;
+  const codec = codecOf(s);
+  if (packet.index < codec.audioStart(s)) return NaN;
   const lp = packet.lastPage;
   const st = tl.start[lp.index], e = tl.end[lp.index];
   if (Number.isNaN(st)) return NaN;
   const ending = lp.packets.filter(q => q.lastPage === lp);
   const k = ending.indexOf(packet);
   if (k < 0 || !hasTime(lp)) return st;
-  if (s.codec === 'Opus') {
-    let samples = 0;
-    for (let i = k; i < ending.length; i++) samples += opusPacketSamples(result.bytes, s, ending[i]);
+  if (codec.packetUnits(result.bytes, s, packet) !== null) {
+    let units = 0;
+    for (let i = k; i < ending.length; i++) units += codec.packetUnits(result.bytes, s, ending[i]);
     const link = tl.links.find(l => l.index === s.link);
-    return Math.max(link ? link.start : 0, e - samples / OPUS_RATE);
+    return Math.max(link ? link.start : 0, e - units / codec.rate(s));
   }
   return st + (e - st) * (k / ending.length);
 }

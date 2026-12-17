@@ -187,12 +187,15 @@ test('Chained streams get consecutive link numbers', () => {
 
 // ---------------------------------------------------------------- acceptance (D16)
 
-test('sniff accepts Opus and Vorbis, and rejects other files with a reason', () => {
+test('sniff accepts Opus, Vorbis, FLAC, Theora and Speex, and rejects other files with a reason', () => {
   eq(sniff(opusFile()).accepted, true, 'Opus');
   eq(sniff(page({ flags: BOS, packets: [VORBIS_ID] })).accepted, true, 'Vorbis');
-  const flac = sniff(page({ flags: BOS, packets: [concat(Uint8Array.of(0x7f), ascii('FLAC'), filled(8))] }));
-  eq(flac.accepted, false, 'FLAC');
-  assert(flac.reason.includes('FLAC'), 'reason names the codec');
+  eq(sniff(page({ flags: BOS, packets: [concat(Uint8Array.of(0x7f), ascii('FLAC'), filled(8))] })).accepted, true, 'FLAC');
+  eq(sniff(page({ flags: BOS, packets: [concat(Uint8Array.of(0x80), ascii('theora'), filled(8))] })).accepted, true, 'Theora');
+  eq(sniff(page({ flags: BOS, packets: [concat(ascii('Speex   '), filled(8))] })).accepted, true, 'Speex');
+  const skel = sniff(page({ flags: BOS, packets: [concat(ascii('fishead\0'), filled(8))] }));
+  eq(skel.accepted, false, 'Skeleton only');
+  assert(skel.reason.includes('Skeleton'), 'reason names the codec');
   const mp3 = sniff(concat(ascii('ID3'), filled(100)));
   eq(mp3.accepted, false, 'not Ogg');
   assert(mp3.reason.includes('Not an Ogg file'), 'reason');

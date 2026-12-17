@@ -1,5 +1,6 @@
-// Third-party sample files (D31): Xiph's Vorbis test files and the Opus container test
-// vectors, including deliberately malformed ones. They are gitignored, so the test is
+// Third-party sample files (D31, D41): Xiph's Vorbis test files, the Opus container test
+// vectors (including deliberately malformed ones), native FLAC files wrapped in Ogg FLAC,
+// and Speex, Theora and Ogg FLAC files from the FFmpeg sample archive. They are gitignored, so the test is
 // skipped when they are absent: fetch them with `node tests/samples/fetch-samples.mjs`.
 //
 // Each entry gives the stream count, chain link count and codecs, and the errors and warnings expected,
@@ -21,6 +22,9 @@ const OLD_VORBIS = [NO_EQUALS, ['warning', 'No packet ends on this page'], ['war
 
 const V = (n = 1) => ({ streams: n, codec: 'Vorbis' });
 const O = (n = 1) => ({ streams: n, codec: 'Opus' });
+const F = { streams: 1, codec: 'FLAC', strict: [] };
+// Old libtheora set a granule on pages where no packet ends (RFC 3533 §6 wants -1).
+const OLD_THEORA = ['warning', 'No packet ends on this page'];
 
 const EXPECT = {
   // ---- Vorbis (xiphmont/test-vectors/vorbis)
@@ -70,11 +74,25 @@ const EXPECT = {
   'opus/malformed/trac2329/testcase-5683469208387584.opus': { expect: [['error', 'Header page granule position must be 0']] },
   'opus/malformed/trac2330/fuzzer_data-20201028a.opus': { expect: [['error', 'Corrupt page']] },
   'opus/malformed/trac2331/fuzzer_data-20201028b.opus': { expect: [['error', 'Corrupt page']] },
+
+  // ---- Native FLAC (sfiera/flac-test-files), 1 to 8 channel layouts, wrapped in Ogg FLAC
+  'flac/stereo.oga': F, 'flac/center.oga': F, 'flac/quad.oga': F, 'flac/surround50.oga': F,
+  'flac/surround51.oga': F, 'flac/surround61.oga': F, 'flac/surround71.oga': F,
+
+  // ---- FFmpeg sample archive (samples.ffmpeg.org)
+  'ffmpeg/talk109-q5.spx': { streams: 1, codec: 'Speex', strict: [NO_EQUALS] }, // speexenc 1.0.4, ultra-wideband at 48 kHz
+  'ffmpeg/susie-exp.ogg': { streams: 1, codec: 'Theora', strict: [OLD_THEORA] },
+  'ffmpeg/theora-a4_v6-k250-s0.ogg': { // cut at 360 KiB on the server
+    streams: 1, codec: 'Theora',
+    strict: [OLD_THEORA, ['error', 'Page truncated'], ['warning', 'Last packet of the stream is unfinished'], NO_EOS] },
+  'ffmpeg/01_-_dungeon.ogg': { ...F }, // libFLAC
+  // The Ogg FLAC layout from before FLAC 1.1.1 (no 0x7F "FLAC" mapping header) is not decoded, and the file is cut off.
+  'ffmpeg/old_flac_in_ogg_flac_1_0_4.ogg': { streams: 1, codec: 'unknown', expect: [['error', 'Page truncated']] },
 };
 
 const MAX_LOOKUPS = 100;
 
-test('Third-party sample files (Xiph Vorbis tests, Opus container vectors) give the expected issues', async (ctx) => {
+test('Third-party sample files (Xiph Vorbis and Opus, FLAC test files, FFmpeg samples) give the expected issues', async (ctx) => {
   eq(SAMPLES.map(([p]) => p).filter(p => !EXPECT[p]), [], 'samples without expectations');
   const missing = [];
   for (const [path] of SAMPLES) {

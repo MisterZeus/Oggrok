@@ -3,6 +3,7 @@
 // Pure: no DOM. Takes a parseOgg result and its timeline (timeline.js).
 
 import { streamDuration, firstAudioPage, hasTime } from './timeline.js';
+import { codecOf } from './codecs.js';
 
 /** Bitrates are measured over windows of at least this many seconds. */
 export const PEAK_WINDOW = 1;
@@ -38,39 +39,22 @@ function streamSummary(tl, s) {
   let bytes = 0;
   for (const p of s.pages) bytes += p.length;
   const duration = streamDuration(s);
+  const codec = codecOf(s);
   const out = {
-    serial: s.serial, codec: s.codec, link: s.link,
+    serial: s.serial, codec: s.codec, media: codec?.media ?? null, link: s.link,
     pages: s.pages.length, packets: s.packets.length, audioPackets: 0, bytes,
     duration, bitrate: duration > 0 ? (bytes * 8) / duration : null, peakBitrate: null,
     channels: null, rate: null, vendor: null, comments: [],
-    opus: null, vorbis: null,
+    opus: null, vorbis: null, flac: null, theora: null, speex: null,
   };
-  if (s.codec === 'Opus' && s.opus) {
-    const o = s.opus, h = o.head;
-    out.audioPackets = Math.max(0, s.packets.length - o.audioStart);
-    out.vendor = o.vendor;
-    out.comments = o.comments;
-    if (h) {
-      out.channels = h.channels;
-      out.rate = 48000;
-      out.opus = {
-        version: h.version, inputRate: h.inputRate, preSkip: h.preSkip, gain: h.gain,
-        family: h.family, streams: h.streams, coupled: h.coupled, mix: o.mix,
-      };
-    }
-  } else if (s.codec === 'Vorbis' && s.vorbis) {
-    const v = s.vorbis, id = v.id;
-    out.audioPackets = Math.max(0, s.packets.length - v.audioStart);
-    out.vendor = v.vendor;
-    out.comments = v.comments;
-    if (id) {
-      out.channels = id.channels;
-      out.rate = id.rate;
-      out.vorbis = {
-        bitrateNominal: id.bitrateNominal, bitrateMax: id.bitrateMax, bitrateMin: id.bitrateMin,
-        blocksize0: id.blocksize0, blocksize1: id.blocksize1, codebooks: v.codebooks,
-      };
-    }
+  const d = codec?.describe(s);
+  if (d) {
+    out.audioPackets = d.audioPackets;
+    out.vendor = d.vendor;
+    out.comments = d.comments;
+    out.channels = d.channels;
+    out.rate = d.rate;
+    out[codec.key] = d.detail;
   }
   if (duration > 0) out.peakBitrate = peakBitrate(tl, s);
   return out;
