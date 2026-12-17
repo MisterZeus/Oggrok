@@ -25,6 +25,10 @@
   --warning: #f2b84b;
   --info: #6cb6ff;
 
+  /* search match and audio play position (D37, D38) */
+  --match: #ffd75e;
+  --play: #ff79c6;
+
   color-scheme: dark;
 }
 
@@ -121,7 +125,11 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 #fileList .fmeta { display: block; font-size: 0.8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fileList .st-rejected, #fileList .st-error { opacity: 0.5; cursor: not-allowed; }
 #fileList .st-rejected .fmeta, #fileList .st-error .fmeta { color: var(--error); }
-#player { width: calc(100% - 1.5em); margin: 0 0.75em 0.6em; }
+#player { width: calc(100% - 1.5em); margin: 0 0.75em 0.3em; }
+.player-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 1em; padding: 0 0.75em 0.6em; font-size: 0.85em; }
+.player-tools label { color: var(--muted); cursor: pointer; white-space: nowrap; }
+#playPos { font-family: var(--mono); font-size: 12px; }
+#playPos:not(:empty)::before { content: "▶ "; color: var(--play); }
 
 /* ---------------------------------------------------------------- virtual lists */
 
@@ -141,6 +149,7 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 }
 .trow:hover { background: var(--panel-2); }
 .trow.selected { background: rgba(95, 179, 255, 0.22); }
+.trow.playing { box-shadow: inset 3px 0 0 var(--play); }
 #tree:focus .trow.selected { outline: 1px solid var(--accent); outline-offset: -1px; }
 .tw { display: inline-block; width: 1.1em; color: var(--muted); cursor: pointer; text-align: center; }
 .val { margin-left: 0.6em; color: var(--muted); font-family: var(--mono); font-size: 12px; }
@@ -200,6 +209,23 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 #hex[data-sel="packet"] .sel { background: var(--sel-packet); }
 #hex[data-sel="junk"] .sel { background: var(--sel-junk); }
 #hex[data-sel="neutral"] .sel { background: var(--sel-neutral); }
+.hrow .play { box-shadow: inset 0 -2px 0 var(--play); }
+.hrow .match { outline: 1px solid var(--match); outline-offset: -1px; color: var(--match); }
+
+/* ---------------------------------------------------------------- search bar */
+
+.searchbar { display: flex; align-items: center; gap: 0.4em; padding: 0 0.75em 0.35em; font-size: 0.85em; }
+.searchbar select, .searchbar input, .searchbar button {
+  font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 3px;
+}
+.searchbar input[type="search"] { width: 16em; min-width: 6em; flex: 0 1 auto; padding: 0.1em 0.4em; font-family: var(--mono); }
+.searchbar input[type="search"]:focus { outline: none; border-color: var(--accent); }
+.searchbar button { padding: 0 0.5em; cursor: pointer; }
+.searchbar button:hover { border-color: var(--accent); }
+.search-case { color: var(--muted); white-space: nowrap; cursor: pointer; }
+.search-status { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.search-status.bad { color: var(--warning); }
+body:not(.has-file) .searchbar { visibility: hidden; }
 
 .statusbar {
   min-height: 1.7em;
@@ -231,6 +257,15 @@ table.kv td { padding: 0.15em 0; font-family: var(--mono); word-break: break-wor
 table.bits th { text-align: left; color: var(--muted); font-weight: normal; border-bottom: 1px solid var(--border); padding: 0.2em 0.5em 0.2em 0; }
 table.bits td { padding: 0.2em 0.5em 0.2em 0; vertical-align: top; }
 table.bits td:first-child { font-family: var(--mono); white-space: nowrap; }
+
+/* summary (D36) */
+table.kv.tags th { max-width: 12em; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
+table.mix, table.streams { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.mix td, table.streams td, table.streams th { padding: 0.1em 0.8em 0.1em 0; }
+table.streams th { text-align: left; color: var(--muted); font-weight: normal; border-bottom: 1px solid var(--border); }
+table.mix .mix-title { text-align: left; color: var(--muted); font-weight: normal; padding-top: 0.4em; }
+table.mix td:first-child { padding-left: 0.8em; }
+td.num { text-align: right; font-family: var(--mono); }
 
 #issues, .issue-list { list-style: none; margin: 0; padding: 0 0 0.5em; overflow: auto; font-size: 13px; }
 #issues li { padding: 0.25em 0.75em; cursor: pointer; }

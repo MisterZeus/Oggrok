@@ -446,7 +446,7 @@ function buildTree(bytes, name, pages, junk, streams) {
     const codec = CODECS[s.codec];
     const extra = codec ? codec.streamSummary(s) : '';
     const sn = makeNode('stream', `Stream 0x${hexN(s.serial)} · ${s.codec}${extra ? ` · ${extra}` : ''} · ${fmtInt(s.packets.length)} packets`,
-      rangesOfStreams([s]), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
+      rangesOfStreams([s]), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})`, stream: s });
     sn.issues = s.issues;
     sn.issueCounts = countIssues(s.issues);
     for (const p of s.packets) countIssues(p.issues, sn.issueCounts);
@@ -489,7 +489,7 @@ function packetNode(bytes, s, p) {
   const kind = p.kind ? ` · ${p.kind}` : summary ? ` · ${summary}` : '';
   const incomplete = p.complete ? '' : ' · incomplete';
   const n = makeNode('packet', `Packet ${p.index}${kind} · ${fmtInt(p.length)} B${incomplete}`, mergeRanges(p.ranges), {
-    value: p.length, display: `${fmtInt(p.length)} bytes in ${p.ranges.length} piece(s), ${pageSpan}`,
+    value: p.length, display: `${fmtInt(p.length)} bytes in ${p.ranges.length} piece(s), ${pageSpan}`, packet: p,
   });
   n.issues = p.issues;
   n.issueCounts = countIssues(p.issues);
@@ -519,7 +519,7 @@ function pageNode(bytes, page, multiplexed) {
   const granule = page.granule === -1n ? 'granule -1' : `granule ${page.granule}`;
   const serial = multiplexed ? ` · serial 0x${hexN(page.serial)}` : '';
   const n = makeNode('page', `Page ${page.sequence}${flagText} · ${granule}${serial}`, [[page.offset, page.length]], {
-    value: page.index, display: `physical page ${page.index}, ${fmtInt(page.length)} bytes`,
+    value: page.index, display: `physical page ${page.index}, ${fmtInt(page.length)} bytes`, page,
   });
   n.issues = page.issues.filter(x => !x.field);
   n.issueCounts = countIssues(page.issues);
@@ -571,7 +571,7 @@ function pageChildren(bytes, page) {
       const partText = parts > 1 ? ` (part ${part + 1} of ${parts})` : '';
       const kind = pk.kind ? ` · ${pk.kind}` : '';
       out.push(makeNode('packetPiece', `Packet ${pk.index}${kind} · ${fmtInt(len)} B${partText}`, [[off, len]], {
-        value: len, display: `${fmtInt(len)} bytes of packet ${pk.index} (${fmtInt(pk.length)} bytes total)`,
+        value: len, display: `${fmtInt(len)} bytes of packet ${pk.index} (${fmtInt(pk.length)} bytes total)`, packet: pk,
       }));
     });
   }

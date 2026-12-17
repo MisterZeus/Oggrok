@@ -29,7 +29,11 @@ function issueHtml(i) {
     + (i.spec ? ` <span class="spec">${abbrHtml(i.spec)}</span>` : '');
 }
 
-export function renderDetails(el, node, bytes) {
+/**
+ * Shows `node`. `extra.rows` ([label, html]) go after the standard rows, and
+ * `extra.html` (e.g. the file summary) after the bit table.
+ */
+export function renderDetails(el, node, bytes, extra = {}) {
   if (!node) { el.innerHTML = '<p class="muted">Nothing selected.</p>'; return; }
   const rows = [];
   const size = nodeSize(node);
@@ -50,6 +54,7 @@ export function renderDetails(el, node, bytes) {
     for (let i = 0; i < n; i++) hex += hex2(bytes[o + i]) + ' ';
     rows.push(['Bytes', `<code>${hex.trim()}${size > n ? ' …' : ''}</code>`, true]);
   }
+  for (const [k, v] of extra.rows ?? []) rows.push([k, v, true]);
 
   let html = `<h3>${abbrHtml(node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
   html += '<table class="kv">' + rows.map(([k, v, raw]) => `<tr><th>${k}</th><td>${raw ? v : escapeHtml(v)}</td></tr>`).join('') + '</table>';
@@ -63,6 +68,7 @@ export function renderDetails(el, node, bytes) {
     }
     html += '</table>';
   }
+  html += extra.html ?? '';
 
   if (node.issues.length) {
     html += '<h4>Issues</h4><ul class="issue-list">' + sortIssues(node.issues).map(i => `<li>${issueHtml(i)}</li>`).join('') + '</ul>';

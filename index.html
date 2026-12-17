@@ -53,6 +53,13 @@
 				<h2>Files</h2>
 				<ul id="fileList"></ul>
 				<audio id="player" controls hidden></audio>
+				<div id="playerTools" class="player-tools" hidden>
+					<label title="Clicking a page or packet moves the audio to its time"><input
+							type="checkbox" id="seekOnClick"> Seek on click</label>
+					<label title="While playing, select each page as it is reached"><input
+							type="checkbox" id="followPlayback"> Follow</label>
+					<span id="playPos" class="muted"></span>
+				</div>
 			</section>
 
 			<section class="pane tree" aria-label="Structure">
@@ -86,6 +93,19 @@
 					<label>Bytes per row <select id="hexWidth"></select></label>
 					<span id="fileInfo" class="muted"></span>
 				</div>
+				<form id="search" class="searchbar" role="search" autocomplete="off">
+					<select id="searchMode" aria-label="Search for"
+						title="What to look for (Ctrl+F to search, Ctrl+G to go to an offset)"></select>
+					<input id="searchInput" type="search" aria-label="Search text"
+						spellcheck="false">
+					<label class="search-case" title="Ignore upper and lower case (ASCII letters)"><input
+							type="checkbox" id="searchIgnoreCase" checked> Ignore case</label>
+					<button type="button" id="searchPrev"
+						title="Previous (Shift+Enter, Shift+F3)" aria-label="Previous">&#9650;</button>
+					<button type="submit" id="searchNext" title="Next (Enter, F3)"
+						aria-label="Next">&#9660;</button>
+					<span id="searchStatus" class="search-status" aria-live="polite"></span>
+				</form>
 				<div id="hex" tabindex="0"></div>
 				<div class="welcome">
 					<p>Open or drop an Ogg Opus or Ogg Vorbis file to look

@@ -58,7 +58,7 @@ export function parsePictureBlock(b64) {
   return { type, mime, description, width, height, depth, colours, dataLength, extra: total - p - dataLength };
 }
 
-function pictureSummary(pic) {
+export function pictureSummary(pic) {
   const typeName = PICTURE_TYPES[pic.type] ?? `reserved type ${pic.type}`;
   const size = pic.width || pic.height ? `, ${pic.width}×${pic.height}` : '';
   const desc = pic.description ? `, "${clip(pic.description, 60)}"` : '';

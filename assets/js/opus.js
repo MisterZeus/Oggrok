@@ -32,6 +32,7 @@ const BANDWIDTH = {
   NB: 'narrowband (4 kHz)', MB: 'medium-band (6 kHz)', WB: 'wideband (8 kHz)',
   SWB: 'super-wideband (12 kHz)', FB: 'fullband (20 kHz)',
 };
+export const BANDWIDTH_NAME = BANDWIDTH;
 const BW_SHORT = { NB: 'narrowband', MB: 'medium-band', WB: 'wideband', SWB: 'super-wideband', FB: 'fullband' };
 
 /** Mode, bandwidth and frame size (in 48 kHz samples) of a TOC configuration number 0–31. */
@@ -395,7 +396,14 @@ export function parseOpusTags(d, map) {
  */
 export function analyzeOpus(bytes, s) {
   const pk = s.packets;
-  const opus = { head: null, vendor: null, comments: [], samples: 0, audioStart: 1, lastGranule: null };
+  // `mix` counts audio packets by the TOC of their first Opus packet (for the summary);
+  // `pageSamples` holds, per page of the stream, the samples of the audio packets that complete on it.
+  const opus = {
+    head: null, vendor: null, comments: [], samples: 0, audioStart: 1, lastGranule: null,
+    startGranule: 0n,   // PCM position of the first audio sample: non-zero for a cropped start (D36)
+    mix: { mode: {}, bandwidth: {}, frameSamples: {}, channels: { mono: 0, stereo: 0 }, packets: 0 },
+    pageSamples: null,
+  };
   s.opus = opus;
   if (!pk.length) return;
 
@@ -449,6 +457,7 @@ export function analyzeOpus(bytes, s) {
   // Audio packets: validate, and add up the samples that complete on each page.
   const n = s.pages.length;
   const pageSamples = new Float64Array(n);
+  opus.pageSamples = pageSamples;
   const lastSamples = new Float64Array(n);
   const unknown = new Uint8Array(n);
   const streams = opus.head && opus.head.streams > 0 ? opus.head.streams : 1;
@@ -470,6 +479,7 @@ export function analyzeOpus(bytes, s) {
     pageSamples[at] += res.samples;
     lastSamples[at] = res.samples;
     opus.samples += res.samples;
+    countMix(opus.mix, res.parts[0]);
   }
 
   // Granule positions (RFC 7845 §4, §4.4, §4.5).
@@ -493,6 +503,7 @@ export function analyzeOpus(bytes, s) {
     if (unknown[i] || broken) { prev = g; first = false; broken = false; continue; }
     const samples = BigInt(pageSamples[i]);
     if (first) {
+      if (g > samples) opus.startGranule = g - samples;
       if (!eos && g < samples) {
         field('error', `First audio page: granule position ${g} is smaller than the ${samples} samples that complete on it`, SPEC_INITIAL);
       } else if (eos && g < BigInt(opus.head?.preSkip ?? 0)) {
@@ -521,11 +532,33 @@ export function analyzeOpus(bytes, s) {
   }
 }
 
-/** Duration in seconds of an Opus stream, from its last granule position and pre-skip. */
+const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
+
+function countMix(mix, r) {
+  const c = tocConfig(r.config);
+  bump(mix.mode, c.mode);
+  bump(mix.bandwidth, c.bandwidth);
+  bump(mix.frameSamples, c.frameSamples);
+  mix.channels[r.stereo ? 'stereo' : 'mono']++;
+  mix.packets++;
+}
+
+/** Samples in an audio packet (0 if it is a header, incomplete or malformed). */
+export function opusPacketSamples(bytes, s, p) {
+  if (p.index < (s.opus?.audioStart ?? 1) || !p.complete || p.length === 0) return 0;
+  const res = parseAudioPacket(packetData(bytes, p), s.opus?.head?.streams || 1);
+  return res.error ? 0 : res.samples;
+}
+
+/**
+ * Duration in seconds of an Opus stream: (last granule − start position − pre-skip) / 48000.
+ * The start position is non-zero when the first audio page's granule exceeds its samples
+ * (a cropped start, RFC 7845 §4.5), e.g. chained links whose granules carry on (D36).
+ */
 export function opusDuration(s) {
   const o = s.opus;
   if (!o || o.lastGranule === null) return null;
-  return Math.max(0, Number(o.lastGranule) - (o.head?.preSkip ?? 0)) / OPUS_RATE;
+  return Math.max(0, Number(o.lastGranule - o.startGranule) - (o.head?.preSkip ?? 0)) / OPUS_RATE;
 }
 
 // ---------------------------------------------------------------- nodes (built lazily)

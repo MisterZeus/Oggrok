@@ -1,0 +1,82 @@
+// Audio sync (D37): the <audio> element's position is mapped to the Ogg page that plays
+// at that time, which the tree and hex views mark. Clicking a page or packet seeks to it,
+// and "Follow" selects each page as playback reaches it.
+
+import { pageAtTime } from '../timeline.js';
+import { formatTime } from '../search.js';
+import { fmtInt } from '../bytes.js';
+
+const SEEK_KEY = 'oggrok.seekOnClick';
+const FOLLOW_KEY = 'oggrok.followPlayback';
+
+function loadFlag(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch { return fallback; }
+}
+
+function saveFlag(key, on) {
+  try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* storage unavailable: keep in memory only */ }
+}
+
+export class PlayerSync {
+  /**
+   * @param {{audio: HTMLAudioElement, status: HTMLElement, seekBox: HTMLInputElement,
+   *   followBox: HTMLInputElement, onPlaying: (page|null) => void, onFollow: (page) => void}} opts
+   */
+  constructor({ audio, status, seekBox, followBox, onPlaying, onFollow }) {
+    Object.assign(this, { audio, status, seekBox, followBox, onPlaying, onFollow });
+    this.result = null;
+    this.tl = null;
+    this.playing = -1;      // physical index of the page at the play position
+    this.active = false;    // true once the audio has been played or sought
+
+    seekBox.checked = loadFlag(SEEK_KEY, true);
+    followBox.checked = loadFlag(FOLLOW_KEY, false);
+    seekBox.addEventListener('change', () => saveFlag(SEEK_KEY, seekBox.checked));
+    followBox.addEventListener('change', () => saveFlag(FOLLOW_KEY, followBox.checked));
+
+    const wake = () => { this.active = true; this.update(); };
+    audio.addEventListener('play', wake);
+    audio.addEventListener('seeked', wake);
+    audio.addEventListener('timeupdate', () => { if (this.active) this.update(); });
+    audio.addEventListener('emptied', () => this.reset());
+  }
+
+  get seekOnClick() { return this.seekBox.checked; }
+
+  /** A new file (or none): forget the play position. */
+  setFile(result, tl) {
+    this.result = result;
+    this.tl = tl;
+    this.reset();
+  }
+
+  reset() {
+    this.active = false;
+    if (this.playing !== -1) { this.playing = -1; this.onPlaying(null); }
+    this.status.textContent = '';
+  }
+
+  /** Moves the play position to `t` seconds. The page there is marked, but not selected. */
+  seek(t) {
+    if (!this.tl || !Number.isFinite(t) || this.audio.hidden) return;
+    try { this.audio.currentTime = Math.max(0, t); } catch { return; }
+    this.active = true;
+    this.update(t, false);
+  }
+
+  update(t = this.audio.currentTime, follow = true) {
+    if (!this.tl) return;
+    const idx = pageAtTime(this.tl, t);
+    const page = idx >= 0 ? this.result.pages[idx] : null;
+    this.status.textContent = page
+      ? `${formatTime(t)} · page ${fmtInt(page.sequence)}${this.tl.links.length > 1 ? ` of chain link ${page.stream.link + 1}` : ''}`
+      : formatTime(t);
+    if (idx === this.playing) return;
+    this.playing = idx;
+    this.onPlaying(page);
+    if (page && follow && this.followBox.checked && !this.audio.paused) this.onFollow(page);
+  }
+}
