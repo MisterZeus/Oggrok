@@ -4,7 +4,7 @@
 
 import { ByteReader, hexN, fmtInt, startsWith } from './bytes.js';
 import { oggPageCrc } from './crc32.js';
-import { makeNode, addChild, addField, addGrouped, mergeRanges, placeIssues } from './node.js';
+import { makeNode, addChild, addField, addGrouped, mergeRanges, placeIssues, countIssues, addCounts } from './node.js';
 import { issue, NO_ISSUES, addIssue, FLAG_CONTINUED, FLAG_BOS, FLAG_EOS, isNegativeGranule, granuleHex } from './packet.js';
 import { analyzeOpus, opusPacketChildren, opusPacketSummary, opusStreamSummary } from './opus.js';
 import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary } from './vorbis.js';
@@ -434,6 +434,7 @@ function buildTree(bytes, name, pages, junk, streams) {
   const rangesOfStreams = ss => mergeRanges(ss.flatMap(s => s.pages.map(p => [p.offset, p.length])));
   const streamsNode = addChild(root, makeNode('streams', `Logical streams (${streams.length})`, rangesOfStreams(streams), { expanded: true }));
   let parent = streamsNode;
+  let streamsCounts = { error: 0, warning: 0, info: 0 };
   for (const s of streams) {
     if (chained && (parent === streamsNode || parent.link !== s.link)) {
       const inLink = streams.filter(x => x.link === s.link);
@@ -447,17 +448,19 @@ function buildTree(bytes, name, pages, junk, streams) {
     const sn = makeNode('stream', `Stream 0x${hexN(s.serial)} · ${s.codec}${extra ? ` · ${extra}` : ''} · ${fmtInt(s.packets.length)} packets`,
       rangesOfStreams([s]), { value: s.serial, display: `serial ${s.serial} (0x${hexN(s.serial)})` });
     sn.issues = s.issues;
-    sn.issueCount = s.issues.length + s.packets.reduce((n, p) => n + p.issues.length, 0);
+    sn.issueCounts = countIssues(s.issues);
+    for (const p of s.packets) countIssues(p.issues, sn.issueCounts);
     addGrouped(sn, s.packets, {
       build: p => packetNode(bytes, s, p),
       groupLabel: slice => `Packets ${slice[0].index}–${slice.at(-1).index}`,
       rangesOf: p => p.ranges,
-      issuesOf: p => p.issues.length,
+      issuesOf: p => p.issues,
     });
     addChild(parent, sn);
-    if (parent !== streamsNode) parent.issueCount += sn.issueCount;
+    if (parent !== streamsNode) parent.issueCounts = addCounts({ ...parent.issueCounts }, sn.issueCounts);
+    streamsCounts = addCounts(streamsCounts, sn.issueCounts);
   }
-  streamsNode.issueCount = streams.reduce((n, s) => n + s.issues.length + s.packets.reduce((k, p) => k + p.issues.length, 0), 0);
+  streamsNode.issueCounts = streamsCounts;
 
   // Physical view
   const items = [...pages, ...junk].sort((a, b) => a.offset - b.offset);
@@ -469,10 +472,11 @@ function buildTree(bytes, name, pages, junk, streams) {
       return ps.length ? `Pages ${ps[0].index}–${ps.at(-1).index}` : 'Non-Ogg data';
     },
     rangesOf: it => [[it.offset, it.length]],
-    issuesOf: it => it.issues.length,
+    issuesOf: it => it.issues,
   });
-  pagesNode.issueCount = items.reduce((n, it) => n + it.issues.length, 0);
-  root.issueCount = streamsNode.issueCount + pagesNode.issueCount;
+  pagesNode.issueCounts = countIssues([]);
+  for (const it of items) countIssues(it.issues, pagesNode.issueCounts);
+  root.issueCounts = addCounts(addCounts(countIssues([]), streamsNode.issueCounts), pagesNode.issueCounts);
   return root;
 }
 
@@ -488,7 +492,7 @@ function packetNode(bytes, s, p) {
     value: p.length, display: `${fmtInt(p.length)} bytes in ${p.ranges.length} piece(s), ${pageSpan}`,
   });
   n.issues = p.issues;
-  n.issueCount = p.issues.length;
+  n.issueCounts = countIssues(p.issues);
   if (codec && p.length > 0) {
     // Codec fields are built on first expansion; the packet's issues then move to the fields they concern.
     n.lazy = () => {
@@ -505,7 +509,7 @@ function junkNode(j) {
   const label = j.kind === 'corrupt' ? `Corrupt page · ${fmtInt(j.length)} B` : `Non-Ogg data · ${fmtInt(j.length)} B`;
   const n = makeNode('junk', label, [[j.offset, j.length]]);
   n.issues = j.issues;
-  n.issueCount = j.issues.length;
+  n.issueCounts = countIssues(j.issues);
   return n;
 }
 
@@ -518,7 +522,7 @@ function pageNode(bytes, page, multiplexed) {
     value: page.index, display: `physical page ${page.index}, ${fmtInt(page.length)} bytes`,
   });
   n.issues = page.issues.filter(x => !x.field);
-  n.issueCount = page.issues.length;
+  n.issueCounts = countIssues(page.issues);
   n.lazy = () => pageChildren(bytes, page);
   return n;
 }
@@ -526,7 +530,7 @@ function pageNode(bytes, page, multiplexed) {
 function pageChildren(bytes, page) {
   const o = page.offset;
   const hdr = makeNode('pageHeader', `Page header · ${HEADER_LEN} B`, [[o, HEADER_LEN]]);
-  const withIssues = (node, field) => { node.issues = fieldIssues(page, field); node.issueCount = node.issues.length; return node; };
+  const withIssues = (node, field) => { node.issues = fieldIssues(page, field); node.issueCounts = countIssues(node.issues); return node; };
 
   addField(hdr, 'Capture pattern', o, 4, CAPTURE, '"OggS"');
   withIssues(addField(hdr, 'Version', o + 4, 1, page.version, String(page.version)), 'version');
@@ -549,7 +553,7 @@ function pageChildren(bytes, page) {
     : page.crcComputed === page.crcStored ? 'valid' : `mismatch, computed 0x${hexN(page.crcComputed)}`;
   withIssues(addField(hdr, 'CRC', o + 22, 4, page.crcStored, `0x${hexN(page.crcStored)} · ${crcText}`), 'crc');
   addField(hdr, 'Page segments', o + 26, 1, page.segmentCount, String(page.segmentCount));
-  hdr.issueCount = hdr.children.reduce((n, c) => n + c.issueCount, 0);
+  hdr.issueCounts = hdr.children.reduce((c, k) => addCounts(c, k.issueCounts), countIssues([]));
 
   const out = [hdr];
   if (page.segmentCount > 0) {

@@ -151,9 +151,11 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
   padding: 0 0.45em;
   border-radius: 8px;
   font-size: 11px;
-  background: rgba(255, 107, 107, 0.2);
-  color: var(--error);
 }
+.badge + .badge { margin-left: 0.3em; }
+.badge-error { background: rgba(255, 107, 107, 0.2); color: var(--error); }
+.badge-warning { background: rgba(242, 184, 75, 0.2); color: var(--warning); }
+.badge-info { background: rgba(255, 255, 255, 0.14); color: #f2f4f8; }
 .t-file, .t-streams, .t-pages, .t-link { font-weight: 600; }
 
 /* ---------------------------------------------------------------- hex */

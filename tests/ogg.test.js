@@ -5,7 +5,7 @@ import { page, concat, ascii, filled, opusFile, OPUS_HEAD, OPUS_TAGS, VORBIS_ID,
 import { ByteReader } from '../assets/js/bytes.js';
 import { crc32 } from '../assets/js/crc32.js';
 import { parseOgg, sniff } from '../assets/js/ogg.js';
-import { findDeepestAt, childrenOf } from '../assets/js/node.js';
+import { findDeepestAt, childrenOf, countIssues, addCounts } from '../assets/js/node.js';
 
 const messages = r => r.issues.map(i => `${i.severity}: ${i.message}`);
 const has = (r, severity, text) => r.issues.some(i => i.severity === severity && i.message.includes(text));
@@ -102,6 +102,21 @@ test('Truncated file: page, packet and stream problems are all reported', () => 
   assert(has(r, 'error', 'Page truncated'), 'page truncated');
   assert(has(r, 'error', 'cut off by the end of the file'), 'packet cut off');
   eq(r.pages.length, 3, 'truncated page is still listed');
+});
+
+test('Tree nodes count their issues by severity', () => {
+  const f = opusFile();
+  const r = parseOgg(f.subarray(0, f.length - 4));
+  eq(r.root.issueCounts, countIssues(r.issues), 'root counts every issue once, by severity');
+  assert(r.root.issueCounts.error > 0, 'errors counted');
+  // A node's counts are its own issues plus its children's, also once lazy children are built.
+  const check = n => {
+    const sum = countIssues(n.issues);
+    for (const c of childrenOf(n)) addCounts(sum, check(c));
+    eq(sum, n.issueCounts, `counts of ${n.label}`);
+    return n.issueCounts;
+  };
+  check(r.root);
 });
 
 test('Missing EOS is a warning', () => {
