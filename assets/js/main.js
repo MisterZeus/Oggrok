@@ -8,6 +8,12 @@ import { HexView } from './ui/hexview.js';
 import { TreeView } from './ui/tree.js';
 import { renderDetails, renderIssues } from './ui/details.js';
 import { isReload, rememberFile, recallFile, forgetFile } from './persist.js';
+import { buildTimeline, pageTime, packetTime } from './timeline.js';
+import { summarize } from './summary.js';
+import { formatTime } from './search.js';
+import { summaryHtml } from './ui/summary.js';
+import { PlayerSync } from './ui/player.js';
+import { SearchBar } from './ui/search.js';
 
 const SNIFF_BYTES = 64 * 1024;
 
@@ -17,6 +23,8 @@ const state = {
   files: [],        // [{id, file, status: 'checking'|'ready'|'rejected'|'error', reason, url}]
   current: null,    // entry being shown
   result: null,     // parseOgg result for `current`
+  timeline: null,   // buildTimeline(result)
+  summary: null,    // summarize(result, timeline)
   selected: null,
 };
 let nextId = 0;
@@ -67,6 +75,62 @@ function updateFilterCounts(issues) {
   applyFilter();
 }
 
+// ---------------------------------------------------------------- audio sync (D37)
+
+const player = new PlayerSync({
+  audio: $('player'),
+  status: $('playPos'),
+  seekBox: $('seekOnClick'),
+  followBox: $('followPlayback'),
+  onPlaying: page => {
+    tree.setPlaying(page ? page.offset : -1);
+    hex.setPlaying(page ? [page.offset, page.length] : null);
+  },
+  onFollow: page => selectAt(page.offset, page.length, 'play'),
+});
+
+/** The page or packet record behind a node or its nearest ancestor that has one. */
+function recordOf(node) {
+  for (let n = node; n; n = n.parent) {
+    if (n.packet) return { packet: n.packet };
+    if (n.page) return { page: n.page };
+  }
+  return null;
+}
+
+/** Playback time of a node (its packet's or page's start), or NaN. */
+function nodeTime(node) {
+  const rec = node && state.timeline ? recordOf(node) : null;
+  if (!rec) return NaN;
+  return rec.packet ? packetTime(state.result, state.timeline, rec.packet) : pageTime(state.timeline, rec.page);
+}
+
+// ---------------------------------------------------------------- search and go-to (D38)
+
+const search = new SearchBar({
+  form: $('search'), mode: $('searchMode'), input: $('searchInput'), ignoreCase: $('searchIgnoreCase'),
+  prev: $('searchPrev'), status: $('searchStatus'),
+}, {
+  result: () => state.result,
+  timeline: () => state.timeline,
+  cursor: () => (state.selected && state.selected.ranges.length ? state.selected.ranges[0][0] : 0),
+  showOffset: offset => { selectAt(offset, 1, 'search'); hex.setMatch([offset, 1]); hex.reveal(offset); },
+  showMatch: (offset, length) => { selectAt(offset, length, 'search'); hex.setMatch([offset, length]); hex.reveal(offset); },
+  showPage: (page, t, seek) => {
+    selectAt(page.offset, page.length, 'search');
+    hex.setMatch(null);
+    if (seek) player.seek(t);
+  },
+});
+
+window.addEventListener('keydown', e => {
+  if (!state.result) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); search.focus(); }
+  else if (mod && !e.altKey && (e.key === 'g' || e.key === 'G')) { e.preventDefault(); search.focus('offset'); }
+  else if (e.key === 'F3') { e.preventDefault(); search.run(e.shiftKey); }
+});
+
 // ---------------------------------------------------------------- files
 
 function addFiles(fileList) {
@@ -107,6 +171,8 @@ async function openFile(entry) {
     const result = parseOgg(bytes, entry.file.name);
     if (token !== openToken) return;
     state.result = result;
+    state.timeline = buildTimeline(result);
+    state.summary = summarize(result, state.timeline);
     entry.parseMs = performance.now() - t0;
     showResult(entry, result);
     rememberFile(entry.file);
@@ -115,6 +181,8 @@ async function openFile(entry) {
     entry.status = 'error';
     entry.reason = `Parser failed: ${err.message}`;
     state.result = null;
+    state.timeline = null;
+    state.summary = null;
     renderFileList();
     showResult(null, null);
   } finally {
@@ -148,6 +216,8 @@ function showResult(entry, result) {
   tree.setRoot(result ? result.root : null);
   updateFilterCounts(result ? result.issues : []);
   hex.setData(result);
+  player.setFile(result, result ? state.timeline : null);
+  search.forgetPosition();
   renderIssues($('issues'), $('issueCount'), result ? result.issues : [], i => selectAt(i.offset, i.length, 'issues'));
   showPlayer(entry);
   $('fileInfo').textContent = entry && result
@@ -158,19 +228,25 @@ function showResult(entry, result) {
 
 function showPlayer(entry) {
   const audio = $('player');
-  if (!entry) { audio.removeAttribute('src'); audio.hidden = true; return; }
+  $('playerTools').hidden = !entry;
+  if (!entry) { audio.removeAttribute('src'); audio.load(); audio.hidden = true; return; }
   if (!entry.url) entry.url = URL.createObjectURL(entry.file);
   audio.src = entry.url;
   audio.hidden = false;
 }
 
-/** source: 'tree' | 'hex' | 'issues' | 'load' */
+/** source: 'tree' | 'hex' | 'issues' | 'load' | 'search' | 'play' */
 function select(node, source) {
   state.selected = node;
   for (const id of ['treeCollapse', 'treeExpand']) $(id).setAttribute('aria-disabled', String(!node));
   if (node) tree.select(node, source !== 'tree');
   hex.setSelection(node, source !== 'hex' && source !== 'load');
-  renderDetails($('details'), node, state.result?.bytes);
+  if (source !== 'search') { hex.setMatch(null); search.forgetPosition(); }
+
+  const t = nodeTime(node);
+  if ((source === 'tree' || source === 'hex') && player.seekOnClick && Number.isFinite(t)) player.seek(t);
+  const rows = Number.isFinite(t) ? [['Plays at', `${formatTime(t)} <span class="muted">(${t.toFixed(3)} s)</span>`]] : [];
+  renderDetails($('details'), node, state.result?.bytes, { rows, html: node ? summaryHtml(node, state.summary) : '' });
 }
 
 function selectAt(offset, length, source) {

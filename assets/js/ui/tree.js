@@ -1,7 +1,7 @@
 // Virtualised, collapsible structure tree.
 
 import { VirtualList } from './vlist.js';
-import { childrenOf, hasChildren, ancestors, innerCounts, totalCount } from '../node.js';
+import { childrenOf, hasChildren, ancestors, innerCounts, totalCount, nodeStart } from '../node.js';
 import { abbrHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
@@ -37,6 +37,7 @@ export class TreeView {
     this.flat = [];          // [{node, depth}]
     this.selected = null;
     this.filter = new Set(); // severities to show; empty shows every node
+    this.playingOffset = -1; // file offset of the page at the audio play position
     this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
 
     el.addEventListener('click', e => {
@@ -88,6 +89,13 @@ export class TreeView {
   }
 
   indexOf(node) { return this.flat.findIndex(r => r.node === node); }
+
+  /** Marks the row of the page starting at `offset` (-1 for none) as playing. */
+  setPlaying(offset) {
+    if (offset === this.playingOffset) return;
+    this.playingOffset = offset;
+    this.list.render();
+  }
 
   toggle(node) {
     if (!hasChildren(node)) return;
@@ -189,7 +197,8 @@ export class TreeView {
       const value = VALUE_TYPES.has(node.type)
         ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
       const badge = badgesHtml(node);
-      html += `<div class="trow${node === this.selected ? ' selected' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px">`
+      const playing = node.type === 'page' && nodeStart(node) === this.playingOffset;
+      html += `<div class="trow${node === this.selected ? ' selected' : ''}${playing ? ' playing' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px"${playing ? ' title="Playing"' : ''}>`
         + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}${badge}</div>`;
     }
     return html;

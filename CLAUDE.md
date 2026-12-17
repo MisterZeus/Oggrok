@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files. It shows a structure tree beside a hex dump: selecting a tree node highlights its bytes, and clicking a byte selects the smallest node that contains it. Files never leave the browser.
 
-**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log. Phases 1 (Ogg layer + UI shell) and 2 (OpusHead/OpusTags/TOC, Vorbis headers) are done. Phase 3 (summary panel, audio sync, search) is next.
+**Design decisions and roadmap live in [IMPLEMENTATION.md](IMPLEMENTATION.md).** Read it before starting feature work, and append new decisions to its log. Phases 1 (Ogg layer + UI shell), 2 (OpusHead/OpusTags/TOC, Vorbis headers) and 3 (summary, audio sync, search) are done.
 
 ## Build / run / test / deploy
 
@@ -21,14 +21,17 @@ Oggrok is a client-side, in-browser hex viewer for Ogg Opus and Ogg Vorbis files
 - `assets/js/`. The parser modules are pure (no DOM), so they also run under Node for ad-hoc checks:
   - `bytes.js`: `ByteReader` (per-instance cursor, LE ints, BigInt 64-bit), hex/ASCII formatting.
   - `crc32.js`: Ogg CRC-32 (poly 0x04C11DB7, init 0, unreflected, no final XOR).
-  - `node.js`: the node model `{type, label, ranges: [[offset, length]…], value, display, bits, children, lazy, issues, issueCounts}`. `issueCounts` is `{error, warning, info}` for the whole subtree. The tree shows the counts inside a node as red, yellow and white badges. `lazy` builds children on first use (`childrenOf`). `findDeepestAt(root, offset, length)` drives hex→tree selection.
+  - `node.js`: the node model `{type, label, ranges: [[offset, length]…], value, display, bits, children, lazy, issues, issueCounts}`. Page, packet and stream nodes also carry their parser record (`page`, `packet`, `stream`). `issueCounts` is `{error, warning, info}` for the whole subtree. The tree shows the counts inside a node as red, yellow and white badges. `lazy` builds children on first use (`childrenOf`). `findDeepestAt(root, offset, length)` drives hex→tree selection.
   - `ogg.js`: `parseOgg(bytes)` → `{root, pages, junk, streams, issues}`. `sniff(prefix)` implements the D16 accept check. Pages are located through their segment tables, and the parser resyncs on non-Ogg data or corrupt pages. Packets are reassembled per serial. Streams are grouped into chain links. Validation problems become `issues`, never exceptions.
   - `packet.js`: shared codec helpers: `issue`/`addIssue`, `packetData` (a packet's bytes, copied only if it spans pages), and `PacketMap`, which turns packet-relative offsets into file `ranges` and issues.
   - `opus.js`: OpusHead (mapping families 0/1/2/3/255), OpusTags, TOC and frame parsing (RFC 6716 §3, self-delimited multistream packets), and Opus layout and granule checks. `analyzeOpus` runs once per stream; `opusPacketChildren` builds a packet's nodes lazily.
   - `vorbis.js`: Vorbis identification, comment and setup headers (D17). Audio packets stay opaque apart from the packet type bit.
   - `comments.js`: the Vorbis comment block parser shared by OpusTags and the Vorbis comment header, including `METADATA_BLOCK_PICTURE` header decoding.
+  - `timeline.js`: start and end times of audio pages, packet times, time → page and granule → page (D37). Opus time is `(granule − start − pre-skip) / 48000`, Vorbis `granule / rate`. Chain links play one after another.
+  - `summary.js`: file, chain link and stream summaries (duration, bitrates, codec parameters, tags, Opus mode mix) (D36).
+  - `search.js`: parsing of offsets, times and hex/text patterns, and the byte search (D38).
   - `persist.js`: keeps the shown file (< 50 MiB) in IndexedDB so a page reload reopens it (D22).
-  - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes.
+  - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes. `ui/summary.js` renders the summary into the details pane when the file, a link or a stream is selected. `ui/player.js` syncs the `<audio>` element with pages, and `ui/search.js` is the search and go-to bar.
 - The tree has two views of the same bytes: *Logical streams* (stream → packets) and *Ogg pages* (page → header fields, segment table, packet pieces). Pages are the codec-independent Ogg framing unit (RFC 3533). Opus and Vorbis only define packets. Items are grouped in batches of 100.
 
 ## Conventions

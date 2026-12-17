@@ -51,6 +51,8 @@ export class HexView {
     this.bytes = new Uint8Array(0);
     this.regions = [];      // sorted [offset, length, headerLen, segLen | -1 for junk]
     this.selRanges = [];
+    this.match = null;      // [offset, length] of the last search match
+    this.play = null;       // [offset, length] of the page at the audio play position
     this.width = loadHexWidth();
     this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
 
@@ -77,6 +79,8 @@ export class HexView {
       this.regions.sort((a, b) => a[0] - b[0]);
     }
     this.selRanges = [];
+    this.match = null;
+    this.play = null;
     this.status.textContent = '';
     this.list.el.scrollTop = 0;
     this.list.setCount(Math.ceil(this.bytes.length / this.width));
@@ -95,6 +99,19 @@ export class HexView {
     this.selRanges = node ? node.ranges : [];
     this.el.dataset.sel = node ? colourFamily(node) : '';
     if (reveal && node && node.ranges.length) this.reveal(nodeStart(node));
+    else this.list.render();
+  }
+
+  /** Outlines a search match (or clears it with null). */
+  setMatch(range) {
+    this.match = range;
+    this.list.render();
+  }
+
+  /** Marks the bytes of the page at the play position (null clears it); with reveal, scrolls to it. */
+  setPlaying(range, reveal = false) {
+    this.play = range;
+    if (reveal && range) this.reveal(range[0]);
     else this.list.render();
   }
 
@@ -128,13 +145,15 @@ export class HexView {
     const w = this.width, bytes = this.bytes;
     const offDigits = Math.max(8, bytes.length.toString(16).length);
     const hint = {};
+    const inside = (r, o) => r !== null && o >= r[0] && o < r[0] + r[1];
     let html = '';
     for (let r = first; r < last; r++) {
       const start = r * w;
       const end = Math.min(start + w, bytes.length);
       let hx = '', as = '';
       for (let o = start; o < end; o++) {
-        const cls = this.regionClass(o) + (this.isSelected(o, hint) ? ' sel' : '') + ((o - start) % 8 === 7 ? ' g8' : '');
+        const cls = this.regionClass(o) + (this.isSelected(o, hint) ? ' sel' : '') + ((o - start) % 8 === 7 ? ' g8' : '')
+          + (inside(this.match, o) ? ' match' : '') + (inside(this.play, o) ? ' play' : '');
         const b = bytes[o];
         hx += `<span data-o="${o}" class="${cls}">${hex2(b)}</span>`;
         as += `<span data-o="${o}" class="${cls}">${escapeHtml(asciiChar(b))}</span>`;
