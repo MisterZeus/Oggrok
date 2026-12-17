@@ -133,12 +133,30 @@ window.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- files
 
+/**
+ * D39: browsers do not expose a file's path, so name, size and modification
+ * time stand in for its identity.
+ */
+function sameFile(a, b) {
+  return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+}
+
+/** Adds files not already in the list. A re-added file is opened instead, if it is ready. */
 function addFiles(fileList) {
-  const added = [...fileList].map(file => ({ id: nextId++, file, status: 'checking', reason: '', url: null }));
-  if (!added.length) return;
-  state.files.push(...added);
-  renderFileList();
-  for (const entry of added) checkFile(entry);
+  const added = [];
+  let existing = null;
+  for (const file of fileList) {
+    const known = state.files.find(e => sameFile(e.file, file)) || added.find(e => sameFile(e.file, file));
+    if (known) { existing = known; continue; }
+    added.push({ id: nextId++, file, status: 'checking', reason: '', url: null });
+  }
+  if (added.length) {
+    state.files.push(...added);
+    renderFileList();
+    for (const entry of added) checkFile(entry);
+  } else if (existing && existing !== state.current) {
+    openFile(existing);
+  }
 }
 
 /** D16: accept by content, reading only the start of the file. */
