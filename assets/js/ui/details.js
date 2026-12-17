@@ -8,6 +8,13 @@ const MAX_PREVIEW = 16;
 const MAX_RANGES = 8;
 const MAX_ISSUES = 2000;
 const SEV_ICON = { error: '✖', warning: '▲', info: 'ℹ' };
+const SEV_RANK = { error: 0, warning: 1, info: 2 };
+
+// Most severe first, then by file offset. Returns a sorted copy.
+function sortIssues(issues) {
+  return issues.slice().sort((a, b) =>
+    (SEV_RANK[a.severity] ?? 3) - (SEV_RANK[b.severity] ?? 3) || a.offset - b.offset || a.length - b.length);
+}
 
 function issueHtml(i) {
   return `<span class="sev sev-${i.severity}" title="${i.severity}">${SEV_ICON[i.severity]}</span> ${abbrHtml(i.message)}`
@@ -50,7 +57,7 @@ export function renderDetails(el, node, bytes) {
   }
 
   if (node.issues.length) {
-    html += '<h4>Issues</h4><ul class="issue-list">' + node.issues.map(i => `<li>${issueHtml(i)}</li>`).join('') + '</ul>';
+    html += '<h4>Issues</h4><ul class="issue-list">' + sortIssues(node.issues).map(i => `<li>${issueHtml(i)}</li>`).join('') + '</ul>';
   }
   const inner = node.issueCount - node.issues.length;
   if (inner > 0) html += `<p class="muted">${fmtInt(inner)} more issue(s) inside this item.</p>`;
@@ -62,7 +69,7 @@ export function renderIssues(listEl, countEl, issues, onPick) {
   const warnings = issues.filter(i => i.severity === 'warning').length;
   countEl.textContent = issues.length ? `${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}` : '';
   if (!issues.length) { listEl.innerHTML = '<li class="muted">No issues found.</li>'; return; }
-  const shown = issues.slice(0, MAX_ISSUES);
+  const shown = sortIssues(issues).slice(0, MAX_ISSUES);
   listEl.innerHTML = shown.map((i, k) => `<li data-k="${k}"><span class="at">0x${hexN(i.offset)}</span> ${issueHtml(i)}</li>`).join('')
     + (issues.length > MAX_ISSUES ? `<li class="muted">… and ${fmtInt(issues.length - MAX_ISSUES)} more</li>` : '');
   listEl.onclick = e => {
