@@ -160,6 +160,13 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 
 .toolbar { display: flex; align-items: center; gap: 1em; padding-right: 0.75em; }
 .toolbar label { font-size: 0.85em; color: var(--muted); }
+.tree-tools { display: flex; gap: 0.25em; }
+.tree-tools button {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  width: 1.6em; padding: 0; line-height: 1.3; cursor: pointer;
+}
+.tree-tools button:hover:not([aria-disabled="true"]) { border-color: var(--accent); }
+.tree-tools button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .toolbar select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
 #fileInfo { font-size: 0.85em; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
