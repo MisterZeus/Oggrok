@@ -117,12 +117,17 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 
 /* ---------------------------------------------------------------- file list */
 
-#fileList { list-style: none; margin: 0; padding: 0 0 0.4em; overflow: auto; }
+/* The files row is auto-sized, so whatever appears in it when a file opens
+   (or is restored on reload) shrinks the Structure pane below. Reserve room
+   for one entry, and keep the hidden player and its tools in the layout. */
+#fileList { list-style: none; margin: 0; padding: 0 0 0.4em; overflow: auto; min-height: 2.85em; }
+#player[hidden] { display: block; visibility: hidden; }
+#playerTools[hidden] { display: flex; visibility: hidden; }
 #fileList li { padding: 0.3em 0.75em; cursor: pointer; border-left: 3px solid transparent; }
 #fileList li:hover { background: var(--panel-2); }
 #fileList li.current { background: var(--panel-2); border-left-color: var(--accent); }
-#fileList .fname { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#fileList .fmeta { display: block; font-size: 0.8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fileList .fname { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fileList .fmeta { display: block; font-size: 0.8em; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fileList .st-rejected, #fileList .st-error { opacity: 0.5; cursor: not-allowed; }
 #fileList .st-rejected .fmeta, #fileList .st-error .fmeta { color: var(--error); }
 #player { width: calc(100% - 1.5em); margin: 0 0.75em 0.3em; }
