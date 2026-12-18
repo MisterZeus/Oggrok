@@ -1,7 +1,6 @@
 // Search and go-to bar (D38): offset, page number, granule position, time, hex bytes, text.
 
 import { parseInteger, parseTime, formatTime, parseHexPattern, textPattern, findWrapping } from '../search.js';
-import { pageAtTime, pagesAtGranule } from '../timeline.js';
 import { fmtInt, hexN } from '../bytes.js';
 
 const MODE_KEY = 'oggrok.searchMode';
@@ -19,7 +18,8 @@ export class SearchBar {
   /**
    * `host` gives the file and acts on results:
    *   result(), timeline(), cursor() → offset to search from,
-   *   showMatch(offset, length), showPage(page, time | NaN, seek), showOffset(offset)
+   *   showMatch(offset, length), showPage(page, time | NaN, seek), showOffset(offset),
+   *   pageAtTime(timeline, t), pagesAtGranule(result, g) (from timeline.js, loaded lazily: D47)
    */
   constructor({ form, mode, input, ignoreCase, prev, status }, host) {
     Object.assign(this, { form, modeEl: mode, input, ignoreCase, status, host });
@@ -114,7 +114,7 @@ export class SearchBar {
   granule(result, text, backward, again, key) {
     const g = parseInteger(text);
     if (g === null) return this.say('Not a granule position.', 'bad');
-    const pages = pagesAtGranule(result, g);
+    const pages = this.host.pagesAtGranule(result, g);
     if (!pages.length) return this.say(`No page has a granule position of ${g} or more.`, 'bad');
     this.cycle(pages, backward, again, key, p => `Page ${p.sequence} · granule ${p.granule}${p.granule === g ? '' : ' (the first one past it)'}`);
   }
@@ -123,7 +123,7 @@ export class SearchBar {
     const t = parseTime(text);
     if (t === null) return this.say('Not a time: use seconds (83.5) or m:ss.s (1:23.5).', 'bad');
     const tl = this.host.timeline();
-    const idx = pageAtTime(tl, t);
+    const idx = this.host.pageAtTime(tl, t);
     if (idx < 0) return this.say('This file has no timed audio pages.', 'bad');
     const page = result.pages[idx];
     this.host.showPage(page, t, true);
