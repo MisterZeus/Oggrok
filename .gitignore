@@ -397,6 +397,7 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 
+# Oggrok-specific files below
 assets/*.opus
 
 # Third-party sample files (D31), fetched by tests/samples/fetch-samples.mjs
