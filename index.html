@@ -9,9 +9,10 @@
 			content="Oggrok, a file analyser specialising in the Ogg Opus format.">
 		<meta http-equiv="Content-Security-Policy" content="
 		media-src 'self' data: blob:;
-		script-src 'self' 'unsafe-inline';
+		script-src 'self' 'unsafe-inline' https://gc.zgo.at;
 		style-src 'self' 'unsafe-inline';
-		connect-src 'self' greeky.report-uri.com;
+		img-src 'self' https://greeky.goatcounter.com;
+		connect-src 'self' greeky.report-uri.com https://greeky.goatcounter.com;
 		default-src 'self';
 		upgrade-insecure-requests">
 		<script type="text/json" id="csp-report-uri">
@@ -28,6 +29,10 @@
 		<link href="./assets/favicon.ico" rel="icon" sizes="any">
 		<link href="site.webmanifest" rel="manifest">
 		<script type="module" src="./assets/js/main.js"></script>
+		<script data-goatcounter="https://greeky.goatcounter.com/count" async
+			src="https://gc.zgo.at/count.js"
+			integrity="sha384-2UjvVpptg4JlEVgJI2PdscrjOjPcil/4F1ZvIMJ81CShQnEDSlPI+l4PfogvTLYi"
+			crossorigin="anonymous"></script>
 	</head>
 
 	<body>
