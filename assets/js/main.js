@@ -1,6 +1,5 @@
 // Oggrok entry point: file list, selection state, and wiring between views.
 
-import { parseOgg, sniff } from './ogg.js';
 import { findDeepestAt, countIssues } from './node.js';
 import { escapeHtml, fmtInt } from './bytes.js';
 import { abbrHtml } from './abbr.js';
@@ -8,10 +7,7 @@ import { HexView } from './ui/hexview.js';
 import { TreeView } from './ui/tree.js';
 import { renderDetails, renderIssues } from './ui/details.js';
 import { isReload, rememberFile, recallFile, forgetFile } from './persist.js';
-import { buildTimeline, pageTime, packetTime } from './timeline.js';
-import { summarize } from './summary.js';
 import { formatTime } from './search.js';
-import { summaryHtml } from './ui/summary.js';
 import { PlayerSync } from './ui/player.js';
 import { SearchBar } from './ui/search.js';
 
@@ -29,6 +25,41 @@ const state = {
 };
 let nextId = 0;
 let openToken = 0;
+
+// ---------------------------------------------------------------- lazy parser (D47)
+
+/**
+ * The parser, codecs, timeline and summaries (engine.js) are not in the static import
+ * graph, so the page is usable before they arrive. They are fetched when the browser is
+ * idle after the page has loaded, or at once when a file needs them, whichever is first.
+ */
+let engine = null;
+let enginePromise = null;
+const LOADING_ENGINE = 'Loading the parser…';
+
+function loadEngine() {
+  enginePromise ??= import('./engine.js').then(
+    m => (engine = m),
+    err => { enginePromise = null; throw err; },   // let the next file try again
+  );
+  return enginePromise;
+}
+
+/** The engine, loading it now if needed and showing that in the busy indicator meanwhile. */
+async function needEngine() {
+  if (engine) return engine;
+  setBusy(LOADING_ENGINE);
+  try {
+    return await loadEngine();
+  } finally {
+    if ($('busy').textContent === LOADING_ENGINE) setBusy('');
+  }
+}
+
+function prefetchEngine() {
+  const idle = window.requestIdleCallback ?? (cb => setTimeout(cb, 200));
+  idle(() => loadEngine().catch(err => console.warn('Could not prefetch the parser:', err)));
+}
 
 const hex = new HexView($('hex'), {
   widthSelect: $('hexWidth'),
@@ -87,6 +118,7 @@ const player = new PlayerSync({
     hex.setPlaying(page ? [page.offset, page.length] : null);
   },
   onFollow: page => selectAt(page.offset, page.length, 'play'),
+  pageAtTime: (tl, t) => engine.pageAtTime(tl, t),
 });
 
 /** The page or packet record behind a node or its nearest ancestor that has one. */
@@ -102,7 +134,7 @@ function recordOf(node) {
 function nodeTime(node) {
   const rec = node && state.timeline ? recordOf(node) : null;
   if (!rec) return NaN;
-  return rec.packet ? packetTime(state.result, state.timeline, rec.packet) : pageTime(state.timeline, rec.page);
+  return rec.packet ? engine.packetTime(state.result, state.timeline, rec.packet) : engine.pageTime(state.timeline, rec.page);
 }
 
 // ---------------------------------------------------------------- search and go-to (D38)
@@ -121,6 +153,8 @@ const search = new SearchBar({
     hex.setMatch(null);
     if (seek) player.seek(t);
   },
+  pageAtTime: (tl, t) => engine.pageAtTime(tl, t),
+  pagesAtGranule: (result, g) => engine.pagesAtGranule(result, g),
 });
 
 window.addEventListener('keydown', e => {
@@ -161,6 +195,16 @@ function addFiles(fileList) {
 
 /** D16: accept by content, reading only the start of the file. */
 async function checkFile(entry) {
+  let sniff;
+  try {
+    ({ sniff } = await needEngine());
+  } catch (err) {
+    console.error(err);
+    entry.status = 'error';
+    entry.reason = `Could not load the parser: ${err.message}`;
+    renderFileList();
+    return;
+  }
   try {
     const head = new Uint8Array(await entry.file.slice(0, SNIFF_BYTES).arrayBuffer());
     const verdict = sniff(head);
@@ -186,11 +230,11 @@ async function openFile(entry) {
     setBusy(`Parsing ${fmtInt(bytes.length)} bytes…`);
     await new Promise(r => setTimeout(r, 0));   // let the status paint before the (synchronous) parse
     const t0 = performance.now();
-    const result = parseOgg(bytes, entry.file.name);
+    const result = engine.parseOgg(bytes, entry.file.name);
     if (token !== openToken) return;
     state.result = result;
-    state.timeline = buildTimeline(result);
-    state.summary = summarize(result, state.timeline);
+    state.timeline = engine.buildTimeline(result);
+    state.summary = engine.summarize(result, state.timeline);
     entry.parseMs = performance.now() - t0;
     showResult(entry, result);
     rememberFile(entry.file);
@@ -264,7 +308,7 @@ function select(node, source) {
   const t = nodeTime(node);
   if ((source === 'tree' || source === 'hex') && player.seekOnClick && Number.isFinite(t)) player.seek(t);
   const rows = Number.isFinite(t) ? [['Plays at', `${formatTime(t)} <span class="muted">(${t.toFixed(3)} s)</span>`]] : [];
-  renderDetails($('details'), node, state.result?.bytes, { rows, html: node ? summaryHtml(node, state.summary) : '' });
+  renderDetails($('details'), node, state.result?.bytes, { rows, html: node ? engine.summaryHtml(node, state.summary) : '' });
 }
 
 function selectAt(offset, length, source) {
@@ -316,3 +360,6 @@ if (isReload()) {
 } else {
   forgetFile();
 }
+
+if (document.readyState === 'complete') prefetchEngine();
+else window.addEventListener('load', prefetchEngine, { once: true });

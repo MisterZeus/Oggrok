@@ -2,7 +2,6 @@
 // at that time, which the tree and hex views mark. Clicking a page or packet seeks to it,
 // and "Follow" selects each page as playback reaches it.
 
-import { pageAtTime } from '../timeline.js';
 import { formatTime } from '../search.js';
 import { fmtInt } from '../bytes.js';
 
@@ -23,10 +22,12 @@ function saveFlag(key, on) {
 export class PlayerSync {
   /**
    * @param {{audio: HTMLAudioElement, status: HTMLElement, seekBox: HTMLInputElement,
-   *   followBox: HTMLInputElement, onPlaying: (page|null) => void, onFollow: (page) => void}} opts
+   *   followBox: HTMLInputElement, onPlaying: (page|null) => void, onFollow: (page) => void,
+   *   pageAtTime: (timeline, t) => index}} opts
+   * `pageAtTime` comes from timeline.js, which main.js loads lazily (D47).
    */
-  constructor({ audio, status, seekBox, followBox, onPlaying, onFollow }) {
-    Object.assign(this, { audio, status, seekBox, followBox, onPlaying, onFollow });
+  constructor({ audio, status, seekBox, followBox, onPlaying, onFollow, pageAtTime }) {
+    Object.assign(this, { audio, status, seekBox, followBox, onPlaying, onFollow, pageAtTime });
     this.result = null;
     this.tl = null;
     this.playing = -1;      // physical index of the page at the play position
@@ -69,7 +70,7 @@ export class PlayerSync {
 
   update(t = this.audio.currentTime, follow = true) {
     if (!this.tl) return;
-    const idx = pageAtTime(this.tl, t);
+    const idx = this.pageAtTime(this.tl, t);
     const page = idx >= 0 ? this.result.pages[idx] : null;
     this.status.textContent = page
       ? `${formatTime(t)} · page ${fmtInt(page.sequence)}${this.tl.links.length > 1 ? ` of chain link ${page.stream.link + 1}` : ''}`

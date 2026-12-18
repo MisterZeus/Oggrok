@@ -36,6 +36,7 @@ Oggrok is a client-side, in-browser hex viewer for Ogg files: Opus, Vorbis, FLAC
   - `summary.js`: file, chain link and stream summaries (duration, bitrates, codec parameters, tags, Opus mode mix) (D36).
   - `search.js`: parsing of offsets, times and hex/text patterns, and the byte search (D38).
   - `persist.js`: keeps the shown file (< 50 MiB) in IndexedDB so a page reload reopens it (D22).
+  - `engine.js`: re-exports the parser, timeline and summaries. `main.js` loads it with `import()`, prefetched when the browser is idle after page load, or at once when a file is opened (D47). The UI modules must not statically import `ogg.js`, `codecs.js`, `timeline.js`, `summary.js`, `ui/summary.js` or any codec module, or every codec ends up back in the eager graph. They get what they need from `main.js`.
   - `main.js`: file list, selection state, and wiring. `ui/vlist.js` is the shared virtualised list (it scales scroll positions past ~8M px). `ui/hexview.js`, `ui/tree.js`, `ui/details.js` are the panes. `ui/summary.js` renders the summary into the details pane when the file, a link or a stream is selected. `ui/player.js` syncs the `<audio>` element with pages, and `ui/search.js` is the search and go-to bar.
 - The tree has two views of the same bytes: *Logical streams* (stream → packets) and *Ogg pages* (page → header fields, segment table, packet pieces). Pages are the codec-independent Ogg framing unit (RFC 3533). The codecs only define packets. Items are grouped in batches of 100.
 
