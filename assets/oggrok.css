@@ -82,14 +82,20 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(260px, 24%) minmax(0, 1fr) minmax(280px, 24%);
-  grid-template-rows: minmax(0, auto) minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    "files hex details"
-    "tree  hex details"
-    "tree  hex issues";
-  gap: 1px;
+  /* Side columns follow --left-w / --right-w once a splitter is dragged (D49). */
+  grid-template-columns:
+    minmax(180px, var(--left-w, 24%)) 1px
+    minmax(0, 1fr) 1px
+    minmax(200px, var(--right-w, 24%));
   background: var(--border);
+}
+
+/* The side columns stack two panes with a splitter between them. */
+.col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .pane {
@@ -109,11 +115,33 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
   color: var(--muted);
   font-weight: 600;
 }
-.files { grid-area: files; max-height: 32vh; }
-.tree { grid-area: tree; }
-.hex { grid-area: hex; position: relative; }
-.details { grid-area: details; }
-.issues { grid-area: issues; }
+/* Files is sized by its content until its splitter is dragged. */
+.files { flex: 0 0 auto; max-height: 32vh; }
+.files.sized { flex: 0 0 var(--files-h); max-height: none; }
+.tree { flex: 1 1 0; }
+.hex { position: relative; }
+.details { flex: 3 1 0; }
+.details.sized { flex: 0 0 var(--details-h); }
+.issues { flex: 2 1 0; }
+
+/* ---------------------------------------------------------------- splitters */
+
+/* 1px lines that take the border colour, with a wider invisible grab area. */
+.splitter {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 1px;
+  background: var(--border);
+  touch-action: none;
+}
+.splitter::after { content: ""; position: absolute; }
+.split-v { cursor: col-resize; }
+.split-v::after { inset: 0 -4px; }
+.split-h { cursor: row-resize; height: 1px; }
+.split-h::after { inset: -4px 0; }
+.splitter:hover, .splitter:focus-visible, .splitter.dragging { background: var(--accent); outline: none; }
+body.resizing-v, body.resizing-v * { cursor: col-resize !important; user-select: none; }
+body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select: none; }
 
 /* ---------------------------------------------------------------- file list */
 

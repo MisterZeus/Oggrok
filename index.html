@@ -55,6 +55,7 @@
 		</header>
 
 		<main class="layout">
+			<div class="col col-left">
 			<section class="pane files" aria-label="Files">
 				<h2>Files</h2>
 				<ul id="fileList"></ul>
@@ -67,6 +68,10 @@
 					<span id="playPos" class="muted"></span>
 				</div>
 			</section>
+
+			<div class="splitter split-h" data-split="files" role="separator"
+				aria-orientation="horizontal" aria-label="Resize the Files pane"
+				tabindex="0" title="Drag to resize. Double-click to reset."></div>
 
 			<section class="pane tree" aria-label="Structure">
 				<div class="toolbar">
@@ -92,6 +97,11 @@
 				</div>
 				<div id="tree" tabindex="0"></div>
 			</section>
+			</div>
+
+			<div class="splitter split-v" data-split="left" role="separator"
+				aria-orientation="vertical" aria-label="Resize the left column"
+				tabindex="0" title="Drag to resize. Double-click to reset."></div>
 
 			<section class="pane hex" aria-label="Hex">
 				<div class="toolbar">
@@ -122,15 +132,25 @@
 				<div id="hexStatus" class="statusbar"></div>
 			</section>
 
+			<div class="splitter split-v" data-split="right" role="separator"
+				aria-orientation="vertical" aria-label="Resize the right column"
+				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+
+			<div class="col col-right">
 			<section class="pane details" aria-label="Details">
 				<h2>Details</h2>
 				<div id="details"></div>
 			</section>
 
+			<div class="splitter split-h" data-split="details" role="separator"
+				aria-orientation="horizontal" aria-label="Resize the Details pane"
+				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+
 			<section class="pane issues" aria-label="Issues">
 				<h2>Issues <span id="issueCount" class="muted"></span></h2>
 				<ul id="issues"></ul>
 			</section>
+			</div>
 		</main>
 
 		<div class="drop-overlay">Drop Ogg files to add them</div>
