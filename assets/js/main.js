@@ -10,6 +10,7 @@ import { isReload, rememberFile, recallFile, forgetFile } from './persist.js';
 import { formatTime } from './search.js';
 import { PlayerSync } from './ui/player.js';
 import { SearchBar } from './ui/search.js';
+import { initSplitters } from './ui/splitters.js';
 
 const SNIFF_BYTES = 64 * 1024;
 
@@ -60,6 +61,8 @@ function prefetchEngine() {
   const idle = window.requestIdleCallback ?? (cb => setTimeout(cb, 200));
   idle(() => loadEngine().catch(err => console.warn('Could not prefetch the parser:', err)));
 }
+
+initSplitters(document.querySelector('.layout'));
 
 const hex = new HexView($('hex'), {
   widthSelect: $('hexWidth'),
