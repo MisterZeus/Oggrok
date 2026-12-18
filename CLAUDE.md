@@ -17,7 +17,7 @@ Oggrok is a client-side, in-browser hex viewer for Ogg files: Opus, Vorbis, FLAC
 
 ## Architecture
 
-- `index.html`: page shell. It has a strict **Content-Security-Policy meta tag**: scripts/styles only from `'self'` (+ inline), media from `'self' data: blob:`. Any new external resource, media source or worker must be added to the CSP, or it will be blocked. CSP violations are reported to report-uri.com.
+- `index.html`: page shell. It has a strict **Content-Security-Policy meta tag**: scripts/styles only from `'self'` (+ inline), media from `'self' data: blob:`, plus the GoatCounter page-view counter (`gc.zgo.at` script, `greeky.goatcounter.com` for img/connect, D48). Any new external resource, media source or worker must be added to the CSP, or it will be blocked. CSP violations are reported to report-uri.com.
 - `assets/js/`. The parser modules are pure (no DOM), so they also run under Node for ad-hoc checks:
   - `bytes.js`: `ByteReader` (per-instance cursor, LE ints, BigInt 64-bit), hex/ASCII formatting.
   - `crc32.js`: Ogg CRC-32 (poly 0x04C11DB7, init 0, unreflected, no final XOR).
