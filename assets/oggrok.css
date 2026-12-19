@@ -48,6 +48,11 @@ body {
 a { color: var(--accent); }
 .muted { color: var(--muted); }
 code { font-family: var(--mono); }
+/* Text for screen readers only (D53). */
+.vh {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 
 .noscript { background: #5b2a86; padding: 1em; font-size: x-large; margin: 0; }
 
@@ -154,12 +159,18 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 #fileList { list-style: none; margin: 0; padding: 0 0 0.4em; overflow: auto; min-height: 2.85em; }
 #player[hidden] { display: block; visibility: hidden; }
 #playerTools[hidden] { display: flex; visibility: hidden; }
-#fileList li { padding: 0.3em 0.75em; cursor: pointer; border-left: 3px solid transparent; }
-#fileList li:hover { background: var(--panel-2); }
-#fileList li.current { background: var(--panel-2); border-left-color: var(--accent); }
+#fileList > li.muted { padding: 0.3em 0.75em; }
+#fileList button {
+  display: block; width: 100%; margin: 0; padding: 0.3em 0.75em; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; border-left: 3px solid transparent; cursor: pointer;
+}
+#fileList button:hover { background: var(--panel-2); }
+#fileList button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#fileList button.current { background: var(--panel-2); border-left-color: var(--accent); }
 #fileList .fname { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fileList .fmeta { display: block; font-size: 0.8em; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#fileList .st-rejected, #fileList .st-error { opacity: 0.5; cursor: not-allowed; }
+/* Files that cannot be opened: muted, not faded, so the reason stays readable. */
+#fileList .st-rejected, #fileList .st-error { color: var(--muted); cursor: not-allowed; }
 #fileList .st-rejected .fmeta, #fileList .st-error .fmeta { color: var(--error); }
 #player { width: calc(100% - 1.5em); margin: 0 0.75em 0.3em; }
 .player-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 1em; padding: 0 0.75em 0.6em; font-size: 0.85em; }
@@ -170,6 +181,8 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 /* ---------------------------------------------------------------- virtual lists */
 
 .vlist { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; }
+/* The tree and hex panes take focus as a whole: show it on the pane (D53). */
+.vlist:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .vlist-layer { position: sticky; top: 0; height: 100%; width: max-content; min-width: 100%; overflow: hidden; }
 .vlist-spacer { width: 1px; }
 
@@ -185,6 +198,11 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 }
 .trow:hover { background: var(--panel-2); }
 .trow.selected { background: rgba(95, 179, 255, 0.22); }
+.trow.selected .val { color: #a4acbc; }   /* --muted is under 4.5:1 on the selection */
+/* On the selection, the error red and the badge tints fall under 4.5:1: lighter red, and
+   outlined badges on the row colour. */
+.trow.selected .lbl.sev-error, .trow.selected .badge-error { color: #ff9c9c; }
+.trow.selected .badge { background: none; box-shadow: inset 0 0 0 1px currentColor; }
 .trow.playing { box-shadow: inset 3px 0 0 var(--play); }
 #tree:focus .trow.selected { outline: 1px solid var(--accent); outline-offset: -1px; }
 .tw { display: inline-block; width: 1.1em; color: var(--muted); cursor: pointer; text-align: center; }
@@ -198,7 +216,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
   font-size: 11px;
 }
 .badge + .badge { margin-left: 0.3em; }
-.badge-error { background: rgba(255, 107, 107, 0.2); color: var(--error); }
+.badge-error { background: rgba(255, 107, 107, 0.2); color: #ff8080; }   /* 5:1 on its tint */
 .badge-warning { background: rgba(242, 184, 75, 0.2); color: var(--warning); }
 .badge-info { background: rgba(255, 255, 255, 0.14); color: #f2f4f8; }
 .t-file, .t-streams, .t-pages, .t-link { font-weight: 600; }
@@ -219,11 +237,10 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
   font: inherit; font-size: 11px; line-height: 1.5; cursor: pointer;
   border: 1px solid transparent; border-radius: 8px; padding: 0 0.5em; margin: 0;
 }
-.tree-filter .badge { min-width: 2.2em; margin: 0; opacity: 0.55; }
+.tree-filter .badge { min-width: 2.2em; margin: 0; }
 #filterAll { background: var(--panel-2); color: var(--muted); border-color: var(--border); }
 .tree-filter button[aria-pressed="true"] { opacity: 1; border-color: currentColor; }
 #filterAll[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
-.tree-filter button:hover:not(:disabled) { opacity: 1; }
 .tree-filter button:disabled { opacity: 0.25; cursor: default; }
 .toolbar select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
 #fileInfo { font-size: 0.85em; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -236,6 +253,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 .hrow .as { margin-left: 1ch; }
 .hrow [data-o] { cursor: pointer; }
 .hrow [data-o]:hover { outline: 1px solid var(--muted); }
+#hex:focus .cur { outline: 2px solid var(--accent); outline-offset: -1px; }
 .r-hdr { color: var(--r-hdr); }
 .r-seg { color: var(--r-seg); }
 .r-data { color: var(--r-data); }
@@ -245,6 +263,9 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 #hex[data-sel="packet"] .sel { background: var(--sel-packet); }
 #hex[data-sel="junk"] .sel { background: var(--sel-junk); }
 #hex[data-sel="neutral"] .sel { background: var(--sel-neutral); }
+/* The region colours fall under 4.5:1 on a selection background: selected bytes are near-white. */
+#hex .sel { color: #eef1f6; }
+#hex .sel.match { color: var(--match); }   /* at least 5.7:1 on every selection colour */
 .hrow .play { box-shadow: inset 0 -2px 0 var(--play); }
 .hrow .match { outline: 1px solid var(--match); outline-offset: -1px; color: var(--match); }
 
@@ -305,7 +326,9 @@ td.num { text-align: right; font-family: var(--mono); }
 
 #issues, .issue-list { list-style: none; margin: 0; padding: 0 0 0.5em; overflow: auto; font-size: 13px; }
 #issues li { padding: 0.25em 0.75em; cursor: pointer; }
-#issues li:hover { background: var(--panel-2); }
+#issues li:hover, #issues li[aria-selected="true"] { background: var(--panel-2); }
+#issues li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#issues li[aria-disabled="true"] { cursor: default; }
 #issues .at { font-family: var(--mono); color: var(--muted); margin-right: 0.4em; }
 .issue-list li { padding: 0.15em 0; }
 .sev-error.sev { color: var(--error); }
@@ -328,3 +351,21 @@ td.num { text-align: right; font-family: var(--mono); }
   z-index: 10;
 }
 .dragging .drop-overlay { display: flex; }
+
+/* ---------------------------------------------------------------- Windows high contrast (D53) */
+
+/* Forced colours drop background colours and box shadows, which carry the selection, the
+   play position and the splitter lines. Draw them with system colours instead. */
+@media (forced-colors: active) {
+  .splitter { background: CanvasText; forced-color-adjust: none; }
+  .splitter:hover, .splitter:focus-visible, .splitter.dragging { background: Highlight; }
+  .trow.selected, #hex[data-sel] .sel, #fileList button.current, #issues li[aria-selected="true"] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+  .trow.selected *, #fileList button.current *, #issues li[aria-selected="true"] * { color: HighlightText; }
+  .trow.playing { border-left: 3px solid Mark; }
+  .hrow .play { text-decoration: underline; }
+  .hrow .match { outline: 2px solid Mark; }
+  .vlist:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  .badge { border: 1px solid CanvasText; }
+}

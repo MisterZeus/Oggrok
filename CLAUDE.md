@@ -45,6 +45,7 @@ Oggrok is a client-side, in-browser hex viewer for Ogg files: Opus, Vorbis, FLAC
 - Every node must carry accurate byte `ranges`: hex highlighting and click-to-select depend on them.
 - Attach an issue to the most specific record, with `offset`/`length` and a `spec` reference (e.g. `RFC 3533 §6`). Page issues carry a `field` key so they show on the right header field. Codec issues on a packet move to the smallest codec node covering their bytes when the packet's children are built (`placeIssues`, D25). Ogg-level packet issues carry `field: 'packet'` to stay on the packet.
 - Codec checks run up front (so the issue list is complete). Codec nodes are built lazily, so do not store per-packet parse results.
+- UI changes keep keyboard and screen reader access (D53): every action has a key, and the tree, hex view, issues list and splitters keep their ARIA roles and states. Cues shown by colour alone get hidden text (`.vh`), and text keeps 4.5:1 contrast, also on selection colours.
 - Keep per-packet memory small. A 105 MB file has ~456k packets: the parse takes ~1 s and ~134 MB of heap. Packet records share a frozen empty `issues` list until they need one.
 
 ## Reference specs

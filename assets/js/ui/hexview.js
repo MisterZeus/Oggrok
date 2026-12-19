@@ -55,6 +55,7 @@ export class HexView {
     this.selRanges = [];
     this.match = null;      // [offset, length] of the last search match
     this.play = null;       // [offset, length] of the page at the audio play position
+    this.cursor = -1;       // keyboard cursor (byte offset), -1 before any byte is chosen
     this.width = loadHexWidth();
     this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
 
@@ -62,14 +63,65 @@ export class HexView {
     widthSelect.value = String(this.width);
     widthSelect.addEventListener('change', () => this.setWidth(Number(widthSelect.value)));
 
+    // A custom widget that handles the arrow keys itself (screen readers pass them through).
+    el.setAttribute('role', 'application');
+    el.setAttribute('aria-roledescription', 'hex view');
+    el.setAttribute('aria-label', 'Bytes. Arrow keys move, Enter selects the item at the cursor.');
+
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-o]');
-      if (b) this.onSelectOffset(Number(b.dataset.o));
+      if (!b) return;
+      this.cursor = Number(b.dataset.o);
+      this.onSelectOffset(this.cursor);
     });
     el.addEventListener('mouseover', e => {
       const b = e.target.closest('[data-o]');
       if (b) this.showStatus(Number(b.dataset.o));
     });
+    el.addEventListener('keydown', e => this.onKey(e));
+  }
+
+  /**
+   * Keyboard (D53): the arrow keys, Page Up/Down and Home/End (Ctrl: whole file) move a
+   * cursor, and the status bar announces the byte under it. Enter or Space selects the
+   * smallest item there, as a click does. Moving alone does not select, because a
+   * selection can also seek the audio.
+   */
+  onKey(e) {
+    const n = this.bytes.length;
+    if (!n || e.altKey || e.metaKey) return;
+    if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey) {
+      e.preventDefault();
+      this.onSelectOffset(Math.max(0, this.cursor));
+      return;
+    }
+    const w = this.width;
+    const page = Math.max(1, Math.floor(this.list.visibleRows()) - 1) * w;
+    let c = Math.max(0, this.cursor);
+    if (this.cursor >= 0) {
+      switch (e.key) {
+        case 'ArrowLeft': c -= 1; break;
+        case 'ArrowRight': c += 1; break;
+        case 'ArrowUp': if (c >= w) c -= w; break;
+        case 'ArrowDown': if (c + w < n) c += w; break;
+        case 'PageUp': c = c >= page ? c - page : c % w; break;
+        case 'PageDown': if (c + w < n) c = Math.min(c + page, (Math.ceil(n / w) - 1) * w + (c % w)); break;
+        case 'Home': c = e.ctrlKey ? 0 : c - (c % w); break;
+        case 'End': c = e.ctrlKey ? n - 1 : c - (c % w) + w - 1; break;
+        default: return;
+      }
+    } else if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) return;
+    else if (e.key === 'End' && e.ctrlKey) c = n - 1;
+    e.preventDefault();
+    this.moveCursor(Math.max(0, Math.min(n - 1, c)));
+  }
+
+  moveCursor(offset) {
+    this.cursor = offset;
+    this.showStatus(offset, true);
+    const row = Math.floor(offset / this.width);
+    if (this.list.isRowVisible(row)) this.list.schedule();
+    else this.list.scrollToRow(row, 'nearest');
   }
 
   setData(result) {
@@ -83,6 +135,7 @@ export class HexView {
     this.selRanges = [];
     this.match = null;
     this.play = null;
+    this.cursor = -1;
     this.status.textContent = '';
     this.list.el.scrollTop = 0;
     this.list.setCount(Math.ceil(this.bytes.length / this.width));
@@ -99,6 +152,8 @@ export class HexView {
 
   setSelection(node, reveal) {
     this.selRanges = node ? node.ranges : [];
+    // The cursor follows a selection made elsewhere, unless it is already inside it.
+    if (node && node.ranges.length && !node.ranges.some(([o, l]) => this.cursor >= o && this.cursor < o + l)) this.cursor = nodeStart(node);
     this.el.dataset.sel = node ? colourFamily(node) : '';
     if (reveal && node && node.ranges.length) this.reveal(nodeStart(node));
     else this.list.schedule();
@@ -160,7 +215,7 @@ export class HexView {
       let hx = '', as = '';
       for (let o = start; o < end; o++) {
         const cls = this.regionClass(o) + (this.isSelected(o, hint) ? ' sel' : '') + ((o - start) % 8 === 7 ? ' g8' : '')
-          + (inside(this.match, o) ? ' match' : '') + (inside(this.play, o) ? ' play' : '');
+          + (inside(this.match, o) ? ' match' : '') + (inside(this.play, o) ? ' play' : '') + (o === this.cursor ? ' cur' : '');
         const b = bytes[o];
         hx += `<span data-o="${o}" class="${cls}">${hex2(b)}</span>`;
         as += `<span data-o="${o}" class="${cls}">${escapeHtml(asciiChar(b))}</span>`;
@@ -174,9 +229,12 @@ export class HexView {
     return html;
   }
 
-  showStatus(offset) {
+  /** Shows the byte at `offset` in the status bar; `announce` (keyboard moves) reads it out. */
+  showStatus(offset, announce = false) {
     const b = this.bytes[offset];
     const region = { 'r-hdr': 'page header', 'r-seg': 'segment table', 'r-data': 'page data', 'r-junk': 'non-Ogg data' }[this.regionClass(offset)] || '';
+    // Only keyboard moves are announced: hovering with the mouse would talk constantly.
+    this.status.setAttribute('aria-live', announce ? 'polite' : 'off');
     this.status.textContent = `Offset ${fmtOffset(offset)} · byte 0x${hex2(b)} (${b})${region ? ' · ' + region : ''}`;
   }
 }

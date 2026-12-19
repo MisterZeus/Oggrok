@@ -71,10 +71,32 @@ export function initSplitters(layout) {
 
   for (const name of Object.keys(all)) if (sizes[name] != null) apply(name, sizes[name]);
 
-  for (const handle of layout.querySelectorAll('.splitter[data-split]')) {
+  const handles = [...layout.querySelectorAll('.splitter[data-split]')].filter(h => all[h.dataset.split]?.target);
+
+  /**
+   * A focusable separator must give its position (ARIA window splitter): the pane's size as a
+   * percentage of its column or of the layout, with the limits the drag allows. All four are
+   * refreshed together, since resizing one column moves the others' limits.
+   */
+  const updateAria = () => {
+    for (const h of handles) {
+      const s = all[h.dataset.split];
+      const boxSize = s.axis === 'x' ? s.box.clientWidth : s.box.clientHeight;
+      if (!boxSize) continue;
+      const pct = px => String(Math.round((px / boxSize) * 100));
+      const now = extent(s.target, s.axis);
+      h.setAttribute('aria-valuenow', pct(now));
+      h.setAttribute('aria-valuemin', pct(Math.min(s.min, now)));
+      h.setAttribute('aria-valuemax', pct(Math.max(s.max(), now)));
+      h.setAttribute('aria-valuetext', `${pct(now)}% (${Math.round(now)} pixels)`);
+    }
+  };
+  updateAria();
+  new ResizeObserver(updateAria).observe(layout);
+
+  for (const handle of handles) {
     const name = handle.dataset.split;
     const s = all[name];
-    if (!s?.target) continue;
     const bodyClass = s.axis === 'x' ? 'resizing-v' : 'resizing-h';
     const sign = s.invert ? -1 : 1;
 
@@ -94,22 +116,31 @@ export function initSplitters(layout) {
         handle.classList.remove('dragging');
         document.body.classList.remove(bodyClass);
         save(sizes);
+        updateAria();
       };
       handle.addEventListener('pointermove', move);
       handle.addEventListener('pointerup', end);
       handle.addEventListener('pointercancel', end);
     });
 
-    handle.addEventListener('dblclick', () => { apply(name, null); save(sizes); });
+    const reset = () => { apply(name, null); save(sizes); updateAria(); };
+    handle.addEventListener('dblclick', reset);
 
+    // Arrow keys resize; Home and End go to the smallest and largest size; Enter resets
+    // (the keyboard twin of a double-click).
     handle.addEventListener('keydown', e => {
       const back = s.axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
       const fwd = s.axis === 'x' ? 'ArrowRight' : 'ArrowDown';
-      if (e.key !== back && e.key !== fwd) return;
+      let px;
+      if (e.key === back || e.key === fwd) px = extent(s.target, s.axis) + (e.shiftKey ? 4 : 1) * KEY_STEP * (e.key === fwd ? 1 : -1) * sign;
+      else if (e.key === 'Home') px = s.min;
+      else if (e.key === 'End') px = s.max();
+      else if (e.key === 'Enter') { e.preventDefault(); reset(); return; }
+      else return;
       e.preventDefault();
-      const step = (e.shiftKey ? 4 : 1) * KEY_STEP * (e.key === fwd ? 1 : -1) * sign;
-      resize(name, extent(s.target, s.axis) + step);
+      resize(name, px);
       save(sizes);
+      updateAria();
     });
   }
 }

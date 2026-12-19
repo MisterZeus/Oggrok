@@ -27,6 +27,9 @@ export class VirtualList {
     this.layer.appendChild(this.rows);
     this.spacer = document.createElement('div');
     this.spacer.className = 'vlist-spacer';
+    // The wrappers carry no meaning, so rows are direct children of `el` in the accessibility
+    // tree (a role="tree" container must own its treeitems).
+    for (const d of [this.layer, this.rows, this.spacer]) d.setAttribute('role', 'none');
     el.append(this.layer, this.spacer);
     el.addEventListener('scroll', () => this.schedule(), { passive: true });
     new ResizeObserver(() => { this.updateSpacer(); this.schedule(); }).observe(el);
