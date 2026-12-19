@@ -17,7 +17,11 @@ export function parseInteger(text) {
 export function parseTime(text) {
   const t = text.trim().replace(/s$/i, '');
   if (!/^(\d+:){0,2}\d+(\.\d*)?$|^(\d+:){0,2}\.\d+$/.test(t)) return null;
-  return t.split(':').reduce((acc, part) => acc * 60 + Number(part || 0), 0);
+  const parts = t.split(':');
+  // The leading part may be any size ("90" or "125:00"); minutes and seconds after a colon
+  // must be below 60, so "1:75" is rejected rather than read as 2:15.
+  if (parts.slice(1).some(part => Number(part || 0) >= 60)) return null;
+  return parts.reduce((acc, part) => acc * 60 + Number(part || 0), 0);
 }
 
 /** "1:23.456" (or "1:02:03.456"), from seconds. */

@@ -123,10 +123,10 @@ export function pageTime(tl, page) { return tl.start[page.index]; }
 
 /**
  * Start time of a packet's audio (or video frame), or NaN for header packets. Where the codec
- * knows packet durations (Opus, FLAC, Speex, Theora), this counts back from the granule of
- * the page where the packet ends, using the durations of the packets that end there (as in
- * RFC 7845 §4). Vorbis packet durations need the setup header (D17), so the page's time span
- * is shared evenly between the packets that end on it.
+ * knows packet durations (all of them; Vorbis once its modes are found, D52), this counts back
+ * from the granule of the page where the packet ends, using the durations of the packets that
+ * end there (as in RFC 7845 §4). Otherwise the page's time span is shared evenly between the
+ * packets that end on it.
  */
 export function packetTime(result, tl, packet) {
   const s = packet.stream;

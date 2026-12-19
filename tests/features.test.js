@@ -6,6 +6,7 @@ import { parseOgg } from '../assets/js/ogg.js';
 import { findDeepestAt } from '../assets/js/node.js';
 import { buildTimeline, pageAtTime, pageTime, packetTime, pagesAtGranule } from '../assets/js/timeline.js';
 import { summarize } from '../assets/js/summary.js';
+import { vorbisPacketSamples } from '../assets/js/vorbis.js';
 import {
   parseInteger, parseTime, formatTime, parseHexPattern, textPattern, findBytes, findWrapping,
 } from '../assets/js/search.js';
@@ -70,6 +71,54 @@ test('Timeline: Vorbis packets share their page\'s time span', () => {
   close(tl.total, 1, 'duration');
   const p = r.streams[0].packets;
   eq([packetTime(r, tl, p[3]), packetTime(r, tl, p[4])], [0, 0.5], 'packet times');
+});
+
+/** VORBIS_SETUP followed by a mode section (6-bit count − 1, 41 bits per mode) and the framing bit. */
+function vorbisSetupWithModes(flags) {
+  const bits = [];
+  const put = (v, n) => { for (let i = 0; i < n; i++) bits.push((v >> i) & 1); };
+  put(flags.length - 1, 6);
+  for (const f of flags) { put(f, 1); put(0, 16); put(0, 16); put(0, 8); }
+  put(1, 1);
+  const tail = new Uint8Array(Math.ceil(bits.length / 8));
+  bits.forEach((b, i) => { tail[i >> 3] |= b << (i & 7); });
+  return concat(VORBIS_SETUP, tail);
+}
+
+test('Timeline: Vorbis block sizes give packet times, and a non-zero start granule is subtracted', () => {
+  // Mode 0 short (256), mode 1 long (2048). Long packets (mode bit set: 0x02) add 1024 samples
+  // each after the first, which adds none. The first audio page's granule is 4800 above its
+  // 2048 samples, so the stream starts at sample 4800.
+  const long = Uint8Array.of(0x02, 1, 2);
+  const r = parseOgg(concat(
+    page({ flags: BOS, sequence: 0, packets: [VORBIS_ID] }),
+    page({ sequence: 1, packets: [VORBIS_COMMENT, vorbisSetupWithModes([0, 1])] }),
+    page({ sequence: 2, granule: 6848n, packets: [long, long, long] }),
+    page({ flags: EOS, sequence: 3, granule: 8896n, packets: [long, long] }),
+  ));
+  const s = r.streams[0];
+  eq([...s.vorbis.modes], [0, 1], 'modes read from the end of the setup header');
+  eq(s.vorbis.startGranule, 4800n, 'start granule');
+  eq(r.issues.map(i => `${i.severity}: ${i.message.split(' (')[0]}`), ['info: Stream starts at sample 4800'], 'issues');
+  const tl = buildTimeline(r);
+  close(tl.total, 4096 / 44100, 'duration counts from the start granule');
+  close(summarize(r, tl).duration, 4096 / 44100, 'summary duration');
+  const times = s.packets.slice(3).map(p => packetTime(r, tl, p) * 44100);
+  [0, 0, 1024, 2048, 3072].forEach((t, i) => close(times[i], t, `packet ${i + 3} time (samples)`));
+});
+
+test('Vorbis: a packet that names a mode past the last one is flagged and adds no samples', () => {
+  // 3 modes: ilog(2) = 2 mode bits, so mode 3 can be written but is not defined.
+  const long = Uint8Array.of(0x02, 1, 2), mode3 = Uint8Array.of(0x06, 1, 2);
+  const r = parseOgg(concat(
+    page({ flags: BOS, sequence: 0, packets: [VORBIS_ID] }),
+    page({ sequence: 1, packets: [VORBIS_COMMENT, vorbisSetupWithModes([0, 1, 0])] }),
+    page({ flags: EOS, sequence: 2, granule: 2048n, packets: [long, mode3, long, long] }),
+  ));
+  const p = r.streams[0].packets[4];
+  eq(p.issues.map(i => `${i.severity}: ${i.message}`), ['warning: Mode number 3, but the setup header defines 3 modes (0 to 2): the packet cannot be decoded'], 'issue');
+  eq(r.streams[0].packets.slice(3).map(q => vorbisPacketSamples(r.bytes, r.streams[0], q)), [0, 0, 1024, 1024], 'samples: the undefined mode is skipped');
+  eq(r.streams[0].vorbis.startGranule, 0n, 'start');
 });
 
 test('Tree nodes link back to their page and packet records', () => {
@@ -141,6 +190,8 @@ test('Search: numbers, times and hex patterns parse', () => {
     [26n, 26n, 6699n, 42n, null, null], 'integers');
   eq([parseTime('83.5'), parseTime('83.5s'), parseTime('1:23.5'), parseTime('1:02:03'), parseTime('x'), parseTime('')],
     [83.5, 83.5, 83.5, 3723, null, null], 'times');
+  eq([parseTime('1:75'), parseTime('1:60'), parseTime('1:60:00'), parseTime('125:00'), parseTime('1:59.5'), parseTime('90')],
+    [null, null, null, 7500, 119.5, 90], 'minutes and seconds after a colon are below 60');
   eq([formatTime(83.5), formatTime(3723), formatTime(0.0005), formatTime(null)], ['1:23.500', '1:02:03.000', '0:00.001', '–'], 'formatted times');
   const p = parseHexPattern('4F ?? 6753 0x0A, B');
   eq([[...p.bytes], [...p.mask]], [[0x4f, 0, 0x67, 0x53, 0x0a, 0x0b], [1, 0, 1, 1, 1, 1]], 'hex pattern');

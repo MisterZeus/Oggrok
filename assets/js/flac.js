@@ -165,6 +165,17 @@ export function parseFrameHeader(d, footer = true) {
 
 function frameNodes(d, map, r, info) {
   const out = [];
+  // Without the sync code (or room for a header) nothing after it is a frame header field:
+  // show the first two bytes and leave the rest unparsed, rather than fields read from noise.
+  if (d.length < 6 || d[0] !== 0xff || (d[1] & 0xfe) !== 0xf8) {
+    let from = 0;
+    if (d.length >= 2 && (d[0] !== 0xff || (d[1] & 0xfe) !== 0xf8)) {
+      out.push(map.node('field', 'Sync code', 0, 2, { value: be16(d, 0), display: `0x${hexN(be16(d, 0), 4)} · not a frame sync code (0xFFF8 or 0xFFF9)` }));
+      from = 2;
+    }
+    if (d.length > from) out.push(map.node('unparsed', `Unparsed data · ${fmtInt(d.length - from)} B`, from, d.length - from));
+    return out;
+  }
   const hdr = map.node('frameHeader', `Frame header · ${r.headerLen || 4} B`, 0, r.headerLen || Math.min(4, d.length));
   out.push(hdr);
   const f = (label, off, len, value, display, extra) => addChild(hdr, map.node('field', label, off, len, { value, display, ...extra }));

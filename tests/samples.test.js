@@ -35,7 +35,8 @@ const EXPECT = {
   'vorbis/chain-test2.ogg': { ...V(2), strict: [] },
   'vorbis/chain-test3.ogg': { ...V(2), strict: OLD_VORBIS },
   'vorbis/singlemap-test.ogg': { ...V(), strict: [NO_EOS] },
-  'vorbis/unused-mode-test.ogg': { ...V(), strict: [] },
+  // Its packets on pages 22 and 23 name mode 3, but the setup header has modes 0 to 2.
+  'vorbis/unused-mode-test.ogg': { ...V(), strict: [['warning', 'Mode number 3, but the setup header defines 3 modes']] },
   'vorbis/one-entry-codebook-test.ogg': { ...V(), strict: TRUNCATED }, // cut at 500 KiB
   // The ID header block sizes (512/4096) are legal; what is out of spec is in the audio (D17).
   'vorbis/out-of-spec-blocksize.ogg': { ...V(), strict: [['error', 'A packet ends on this page, but its granule position is -1']] },

@@ -66,6 +66,16 @@ test('FLAC: uncommon block sizes and rates, variable block size and long coded n
   assert(parseFrameHeader(badNumber).fatal, 'invalid first byte of the coded number');
   const reserved = parseFrameHeader(flacFrame({ blockBits: 0, chanBits: 12, depthBits: 3 }));
   eq(reserved.problems.map(p => p.message.split(' ').slice(0, 3).join(' ')), ['Block size bits', 'Channel bits 0b1100', 'Bit depth bits'], 'reserved values');
+  const noFooter = parseFrameHeader(f.subarray(0, 18), false);
+  eq([noFooter.problems, noFooter.blockSize, noFooter.crc16Ok], [[], 1000, null], 'header only, CRC-16 skipped');
+});
+
+test('FLAC: a frame without the sync code shows no header fields', () => {
+  const bad = flacFrame({ number: 0 }); bad[1] = 0x00;
+  const r = parseOgg(flacStream({ audio: [{ frames: [bad, Uint8Array.of(0xff, 0xf8, 0)], granule: 4096n }] }));
+  assert(has(r, 'error', 'does not start with the frame sync code'), 'sync issue');
+  eq(childrenOf(packetNode(r, 2)).map(n => n.label), ['Sync code', `Unparsed data · ${bad.length - 2} B`], 'bad sync: sync code and unparsed data');
+  eq(childrenOf(packetNode(r, 3)).map(n => n.label), ['Unparsed data · 3 B'], 'too short for a header');
 });
 
 test('FLAC: damaged frames, frame number gaps, block sizes and granule positions are reported', () => {

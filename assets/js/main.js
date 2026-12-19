@@ -245,6 +245,9 @@ async function openFile(entry) {
     console.error(err);
     entry.status = 'error';
     entry.reason = `Parser failed: ${err.message}`;
+    // The file is marked failed either way, but the shown result is cleared only if this is
+    // still the file being opened: another may have been opened while this one was read.
+    if (token !== openToken) { renderFileList(); return; }
     state.result = null;
     state.timeline = null;
     state.summary = null;

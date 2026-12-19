@@ -127,6 +127,49 @@ export function parseVorbisSetup(d, map) {
   return { info, nodes, issues };
 }
 
+/**
+ * The block flag (0 short, 1 long) of each mode, or null if they cannot be found. The modes are
+ * the setup header's last section (Vorbis I spec §4.2.4): a 6-bit count minus 1, then per mode a
+ * block flag, 16-bit window type 0, 16-bit transform type 0 and 8-bit mapping, then the framing
+ * bit. Everything before them is variable-length, so they are found from the end, as FFmpeg's
+ * Vorbis parser does: from the framing bit, step back one 41-bit mode at a time while the mode
+ * looks valid, and keep the largest count that the 6-bit field before the modes agrees with.
+ */
+export function vorbisModes(d) {
+  const bit = b => (d[b >> 3] >> (b & 7)) & 1;
+  const read = (at, n) => { let v = 0; for (let k = 0; k < n; k++) v |= bit(at + k) << k; return v; };
+  let f = d.length * 8 - 1;                 // the framing bit: the packet's last set bit
+  while (f >= 0 && !bit(f)) f--;
+  let count = 0;
+  for (let k = 1; k <= 64; k++) {
+    const at = f - 41 * k;                  // where mode (count − k) would start
+    if (at - 6 < 11 * 8) break;             // past the common header and codebook 0's start
+    if (read(at + 1, 16) || read(at + 17, 16) || read(at + 33, 8) > 63) break;
+    if (read(at - 6, 6) + 1 === k) count = k;
+  }
+  if (!count) return null;
+  return Uint8Array.from({ length: count }, (_, j) => bit(f - 41 * (count - j)));
+}
+
+const NO_BLOCK = 255;   // in blockFlags: not an audio packet with a known mode
+
+/**
+ * Samples an audio packet adds (Vorbis I spec §4.3.8: half of each of the two overlapping
+ * windows, so (previous block size + this block size) / 4; the first packet adds none),
+ * or null if the modes are unknown.
+ */
+export function vorbisPacketSamples(bytes, s, p) {
+  const v = s.vorbis;
+  if (!v?.blockFlags) return null;
+  const flag = v.blockFlags[p.index];
+  if (flag === NO_BLOCK) return 0;
+  let j = p.index - 1;
+  while (j >= v.audioStart && v.blockFlags[j] === NO_BLOCK) j--;   // empty packets do not count
+  if (j < v.audioStart) return 0;
+  const size = f => (f ? v.id.blocksize1 : v.id.blocksize0);
+  return (size(v.blockFlags[j]) + size(flag)) / 4;
+}
+
 // ---------------------------------------------------------------- stream analysis
 
 const EXPECTED = ['Vorbis ID header', 'Vorbis comment header', 'Vorbis setup header'];
@@ -137,7 +180,10 @@ const EXPECTED = ['Vorbis ID header', 'Vorbis comment header', 'Vorbis setup hea
  */
 export function analyzeVorbis(bytes, s) {
   const pk = s.packets;
-  const v = { id: null, vendor: null, comments: [], codebooks: 0, audioStart: 0, lastGranule: null };
+  const v = {
+    id: null, vendor: null, comments: [], codebooks: 0, audioStart: 0, lastGranule: null,
+    modes: null, blockFlags: null, pageSamples: null, startGranule: 0n,
+  };
   s.vorbis = v;
   if (!pk.length) return;
 
@@ -153,7 +199,7 @@ export function analyzeVorbis(bytes, s) {
     for (const x of r.issues) addIssue(p, x);
     if (i === 0) v.id = r.info;
     if (i === 1) { v.vendor = r.vendor; v.comments = r.comments; }
-    if (i === 2) v.codebooks = r.info.codebooks;
+    if (i === 2) { v.codebooks = r.info.codebooks; v.modes = vorbisModes(d); }
   }
   v.audioStart = i;
   if (pk.length >= 3 && i < 3) return;   // header order is broken: do not read the rest as audio
@@ -201,13 +247,56 @@ export function analyzeVorbis(bytes, s) {
     const g = s.pages[k].granule;
     if (g !== -1n && !isNegativeGranule(g)) { v.lastGranule = g; break; }
   }
+  if (i === 3 && v.id?.blocksize0 && v.modes) blockSizes(bytes, s, v, headerEnd + 1);
 }
 
-/** Duration in seconds of a Vorbis stream: last granule position / sample rate. */
+/**
+ * Reads each audio packet's mode, and from it the samples that complete on each page. The
+ * first page with a granule then gives the stream's start: a granule above the samples that
+ * complete up to it means the start was cropped or a live stream was joined (Vorbis I spec
+ * §A.2), and times count from there, as for FLAC and Speex.
+ */
+function blockSizes(bytes, s, v, firstAudioPage) {
+  const pk = s.packets, modes = v.modes;
+  const modeBits = 32 - Math.clz32(modes.length - 1);   // ilog(mode count − 1), §4.3.1
+  const flags = new Uint8Array(pk.length).fill(NO_BLOCK);
+  for (let k = v.audioStart; k < pk.length; k++) {
+    const p = pk[k];
+    if (!p.complete || !p.length) continue;
+    const b = bytes[p.ranges[0][0]];
+    if (b & 1) continue;                                  // header bit: flagged above
+    const mode = (b >> 1) & ((1 << modeBits) - 1);
+    if (mode < modes.length) flags[k] = modes[mode];
+    else {
+      // §4.3.1 reads ilog(mode count − 1) bits, which can name a mode past the last one.
+      // Such a packet cannot be decoded: libvorbis rejects it, so it adds no samples.
+      addIssue(p, issue('warning', `Mode number ${mode}, but the setup header defines ${modes.length} mode${modes.length === 1 ? '' : 's'} (0 to ${modes.length - 1}): the packet cannot be decoded`, 'Vorbis I spec §4.3.1', p.ranges[0][0], 1));
+    }
+  }
+  v.blockFlags = flags;
+  const pageSamples = new Float64Array(s.pages.length);
+  for (let k = v.audioStart; k < pk.length; k++) pageSamples[pk[k].lastPage.streamIndex] += vorbisPacketSamples(bytes, s, pk[k]);
+  v.pageSamples = pageSamples;
+
+  let total = 0;
+  for (let k = firstAudioPage; k < s.pages.length; k++) {
+    const pg = s.pages[k];
+    total += pageSamples[k];
+    if (!pg.completesPacket || pg.granule === -1n) continue;
+    if (isNegativeGranule(pg.granule)) break;
+    if (pg.granule > BigInt(total)) {
+      v.startGranule = pg.granule - BigInt(total);
+      pg.issues.push(issue('info', `Stream starts at sample ${v.startGranule} (granule ${pg.granule} minus the ${total} samples that complete up to this page): the start was cropped, or a live stream was joined`, SPEC_OGG, pg.offset + 6, 8, 'granule'));
+    }
+    break;
+  }
+}
+
+/** Duration in seconds of a Vorbis stream: (last granule position − start) / sample rate. */
 export function vorbisDuration(s) {
   const v = s.vorbis;
   if (!v?.id?.rate || v.lastGranule === null) return null;
-  return Number(v.lastGranule) / v.id.rate;
+  return Math.max(0, Number(v.lastGranule - v.startGranule)) / v.id.rate;
 }
 
 export function vorbisPacketChildren(bytes, s, p) {
