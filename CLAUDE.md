@@ -27,12 +27,12 @@ Oggrok is a client-side, in-browser hex viewer for Ogg files: Opus, Vorbis, FLAC
   - `codecs.js`: the codec registry (D41). Every codec layer has the same interface (`analyze`, `children`, labels, `audioStart`, `rate`, `granuleSeconds`, `pageUnits`, `packetUnits`, `duration`, `describe`). `ogg.js`, `timeline.js` and `summary.js` go through it and never branch on codec names. A new codec is added here.
   - `granule.js`: granule continuity and header-placement checks shared by FLAC and Speex.
   - `opus.js`: OpusHead (mapping families 0/1/2/3/255), OpusTags, TOC and frame parsing (RFC 6716 §3, self-delimited multistream packets), and Opus layout and granule checks. `analyzeOpus` runs once per stream; `opusPacketChildren` builds a packet's nodes lazily.
-  - `vorbis.js`: Vorbis identification, comment and setup headers (D17). Audio packets stay opaque apart from the packet type bit.
+  - `vorbis.js`: Vorbis identification, comment and setup headers (D17). Audio packets stay opaque apart from the packet type bit and mode. The mode block flags are read from the end of the setup header, so packet sample counts are known (D52).
   - `flac.js`: Ogg FLAC (RFC 9639): the mapping header and streaminfo, every metadata block type, and each frame's header with its CRC-8 and CRC-16 (D42). Subframes are not decoded.
   - `theora.js`: Ogg Theora: identification and comment headers (setup opaque), each frame header (intra/inter, qi), and the split keyframe granule (D43).
   - `speex.js`: Ogg Speex: header, comments, and a walk over each packet's frames by their mode bits (D44).
   - `comments.js`: the Vorbis comment block parser shared by OpusTags and the Vorbis, Theora, Speex and FLAC comment headers, including `METADATA_BLOCK_PICTURE` header decoding.
-  - `timeline.js`: start and end times of audio pages, packet times, time → page and granule → page (D37). Opus time is `(granule − start − pre-skip) / 48000`, Vorbis `granule / rate`, FLAC and Speex `(granule − start) / rate`, Theora `frames / fps`. Chain links play one after another, and the play mark follows each link's first audio stream.
+  - `timeline.js`: start and end times of audio pages, packet times, time → page and granule → page (D37). Opus time is `(granule − start − pre-skip) / 48000`, Vorbis, FLAC and Speex `(granule − start) / rate`, Theora `frames / fps`. Chain links play one after another, and the play mark follows each link's first audio stream.
   - `summary.js`: file, chain link and stream summaries (duration, bitrates, codec parameters, tags, Opus mode mix) (D36).
   - `search.js`: parsing of offsets, times and hex/text patterns, and the byte search (D38).
   - `persist.js`: keeps the shown file (< 50 MiB) in IndexedDB so a page reload reopens it (D22).

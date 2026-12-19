@@ -19,7 +19,7 @@
 //   describe(s)                { audioPackets, vendor, comments, channels, rate, detail } for the summary
 
 import { analyzeOpus, opusPacketChildren, opusPacketSummary, opusStreamSummary, opusDuration, opusPacketSamples } from './opus.js';
-import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary, vorbisDuration } from './vorbis.js';
+import { analyzeVorbis, vorbisPacketChildren, vorbisPacketSummary, vorbisStreamSummary, vorbisDuration, vorbisPacketSamples } from './vorbis.js';
 import { analyzeFlac, flacPacketChildren, flacPacketSummary, flacStreamSummary, flacDuration, flacPacketSamples, flacDescribe } from './flac.js';
 import { analyzeTheora, theoraPacketChildren, theoraPacketSummary, theoraStreamSummary, theoraDuration, theoraDescribe, theoraFrames } from './theora.js';
 import { analyzeSpeex, speexPacketChildren, speexPacketSummary, speexStreamSummary, speexDuration, speexPacketSamples, speexDescribe } from './speex.js';
@@ -65,9 +65,9 @@ export const CODECS = {
     analyze: analyzeVorbis, children: vorbisPacketChildren, summary: vorbisPacketSummary, streamSummary: vorbisStreamSummary,
     audioStart: s => s.vorbis?.audioStart ?? 0,
     rate: s => s.vorbis?.id?.rate || 0,
-    granuleSeconds: (s, g) => Number(g) / s.vorbis.id.rate,
-    pageUnits: () => null,     // packet durations need the setup header (D17)
-    packetUnits: () => null,
+    granuleSeconds: (s, g) => Math.max(0, Number(g - s.vorbis.startGranule)) / s.vorbis.id.rate,
+    pageUnits: (s, k) => s.vorbis.pageSamples?.[k] ?? null,   // null if the modes were not found (D52)
+    packetUnits: vorbisPacketSamples,
     duration: vorbisDuration, describe: vorbisDescribe,
   },
   FLAC: {
