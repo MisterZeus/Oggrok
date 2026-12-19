@@ -5,7 +5,7 @@
 // Pure: no DOM.
 
 import { fmtInt, hexN } from './bytes.js';
-import { issue, addIssue, packetData, PacketMap, be16, be24, be32, BitReader, isNegativeGranule, granuleHex } from './packet.js';
+import { issue, addIssue, packetData, packetPrefix, PacketMap, be16, be24, be32, BitReader, isNegativeGranule, granuleHex } from './packet.js';
 import { parseComments } from './comments.js';
 import { checkHeaderGranules, checkHasData, checkFreshPage, checkAlone, firstPageAfter } from './granule.js';
 
@@ -132,6 +132,9 @@ function setupNodes(d, map) {
  * nbits, error } (bit positions from the start of the packet). An empty packet is a dropped
  * frame: the previous frame is shown again (ftype -1).
  */
+// A frame header is at most 25 bits (Theora spec §7.1): its first 4 bytes are enough to read it.
+const FRAME_HEADER_BYTES = 4;
+
 export function parseFrameHeader(d) {
   const r = { ftype: -1, qis: [], fields: [], nbits: 0, error: null };
   if (!d.length) return r;
@@ -249,7 +252,7 @@ export function analyzeTheora(bytes, s) {
     frame++;
     t.mix.frames++;
     if (!p.complete) { unknown[pageAt] = 1; continue; }
-    const d = packetData(bytes, p);
+    const d = packetPrefix(bytes, p, FRAME_HEADER_BYTES);   // not the whole frame: no copy
     const r = parseFrameHeader(d);
     const map = new PacketMap(p);
     if (r.error === 'Packet has its header bit set') {
@@ -329,7 +332,7 @@ export function theoraPacketChildren(bytes, s, p) {
 export function theoraPacketSummary(bytes, s, p) {
   if (p.index < (s.theora?.audioStart ?? 0) || !p.complete) return '';
   if (p.length === 0) return 'dropped frame';
-  const r = parseFrameHeader(packetData(bytes, p));
+  const r = parseFrameHeader(packetPrefix(bytes, p, FRAME_HEADER_BYTES));
   return r.ftype === 0 ? 'keyframe' : r.ftype === 1 ? 'inter frame' : '';
 }
 

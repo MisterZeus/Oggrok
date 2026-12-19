@@ -43,6 +43,8 @@ function lastStartingAtOrBefore(ranges, offset) {
   return ans;
 }
 
+const sameRange = (a, b) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+
 export class HexView {
   constructor(el, { widthSelect, status, onSelectOffset }) {
     this.el = el;
@@ -99,26 +101,31 @@ export class HexView {
     this.selRanges = node ? node.ranges : [];
     this.el.dataset.sel = node ? colourFamily(node) : '';
     if (reveal && node && node.ranges.length) this.reveal(nodeStart(node));
-    else this.list.render();
+    else this.list.schedule();
   }
+
+  // Selection, match and play-mark changes repaint on the next animation frame, so the several
+  // changes that one selection makes (selection, then match, then reveal) cost one render.
 
   /** Outlines a search match (or clears it with null). */
   setMatch(range) {
+    if (sameRange(range, this.match)) return;
     this.match = range;
-    this.list.render();
+    this.list.schedule();
   }
 
   /** Marks the bytes of the page at the play position (null clears it); with reveal, scrolls to it. */
   setPlaying(range, reveal = false) {
+    if (!reveal && sameRange(range, this.play)) return;   // the play position moves within one page
     this.play = range;
     if (reveal && range) this.reveal(range[0]);
-    else this.list.render();
+    else this.list.schedule();
   }
 
   /** Scrolls so the byte at `offset` is visible. */
   reveal(offset) {
     const row = Math.floor(offset / this.width);
-    if (this.list.isRowVisible(row)) this.list.render();
+    if (this.list.isRowVisible(row)) this.list.schedule();
     else this.list.scrollToRow(row, 'center');
   }
 
