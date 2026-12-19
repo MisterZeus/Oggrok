@@ -97,12 +97,15 @@ for (const b of filterButtons) b.addEventListener('click', () => {
   applyFilter();
 });
 
+const FILTER_NAMES = { error: 'Errors', warning: 'Warnings', info: 'Info messages' };
+
 /** Shows the file's issue counts on the filter buttons; a severity with none is disabled and cleared. */
 function updateFilterCounts(issues) {
   const counts = countIssues(issues);
   for (const b of filterButtons) {
     const n = counts[b.dataset.sev];
     b.textContent = String(n);
+    b.setAttribute('aria-label', `${FILTER_NAMES[b.dataset.sev]}: ${n}`);   // not just "3" (D53)
     b.disabled = n === 0;
     if (!n) b.setAttribute('aria-pressed', 'false');
   }
@@ -258,16 +261,23 @@ async function openFile(entry) {
   }
 }
 
+/**
+ * Each file is a button (D53), so it can be reached with Tab and opened with Enter or Space.
+ * Files that cannot be opened stay focusable (aria-disabled) so their reason can be read.
+ */
 function renderFileList() {
   const ul = $('fileList');
+  const focused = document.activeElement?.closest?.('#fileList [data-id]')?.dataset.id;
   if (!state.files.length) { ul.innerHTML = '<li class="muted">No files yet.</li>'; return; }
   ul.innerHTML = state.files.map(e => {
     const cls = [`st-${e.status}`, e === state.current ? 'current' : ''].join(' ');
     const note = e.status === 'checking' ? 'checking…' : e.reason;
-    return `<li class="${cls}" data-id="${e.id}" title="${escapeHtml(note)}">`
+    return `<li><button type="button" class="${cls}" data-id="${e.id}" title="${escapeHtml(note)}"`
+      + `${e === state.current ? ' aria-current="true"' : ''}${e.status === 'ready' ? '' : ' aria-disabled="true"'}>`
       + `<span class="fname">${escapeHtml(e.file.name)}</span>`
-      + `<span class="fmeta">${fmtInt(e.file.size)} B · ${abbrHtml(note)}</span></li>`;
+      + `<span class="fmeta">${fmtInt(e.file.size)} B · ${abbrHtml(note)}</span></button></li>`;
   }).join('');
+  if (focused !== undefined) ul.querySelector(`[data-id="${focused}"]`)?.focus();
 }
 
 $('fileList').addEventListener('click', e => {
@@ -325,9 +335,9 @@ function selectAt(offset, length, source) {
   if (source === 'issues') hex.reveal(offset);
 }
 
+// #busy is a status region: it stays in the page (empty when idle) so changes are announced.
 function setBusy(text) {
   $('busy').textContent = text;
-  $('busy').hidden = !text;
 }
 
 // ---------------------------------------------------------------- input

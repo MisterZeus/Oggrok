@@ -50,7 +50,7 @@
 			<input type="file" id="filePicker" hidden multiple tabindex="-1"
 				accept=".opus,.ogg,.oga,.ogv,.spx,audio/ogg,audio/opus,video/ogg">
 			<span class="muted">or drop files anywhere on this page.</span>
-			<span id="busy" class="busy" hidden></span>
+			<span id="busy" class="busy" role="status"></span>
 		</header>
 
 		<main class="layout">
@@ -70,7 +70,7 @@
 
 			<div class="splitter split-h" data-split="files" role="separator"
 				aria-orientation="horizontal" aria-label="Resize the Files pane"
-				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+				tabindex="0" title="Drag or use the arrow keys to resize (Home, End: smallest, largest). Double-click or press Enter to reset."></div>
 
 			<section class="pane tree" aria-label="Structure">
 				<div class="toolbar">
@@ -79,11 +79,11 @@
 						<button type="button" id="filterAll" aria-pressed="true"
 							title="Show all nodes">All</button>
 						<button type="button" class="badge badge-error" data-sev="error" aria-pressed="false" disabled
-							title="Show only nodes with errors">0</button>
+							title="Show only nodes with errors" aria-label="Errors: 0">0</button>
 						<button type="button" class="badge badge-warning" data-sev="warning" aria-pressed="false" disabled
-							title="Show only nodes with warnings">0</button>
+							title="Show only nodes with warnings" aria-label="Warnings: 0">0</button>
 						<button type="button" class="badge badge-info" data-sev="info" aria-pressed="false" disabled
-							title="Show only nodes with info messages">0</button>
+							title="Show only nodes with info messages" aria-label="Info messages: 0">0</button>
 					</span>
 					<span class="tree-tools">
 						<button type="button" id="treeCollapse" aria-disabled="true"
@@ -100,13 +100,13 @@
 
 			<div class="splitter split-v" data-split="left" role="separator"
 				aria-orientation="vertical" aria-label="Resize the left column"
-				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+				tabindex="0" title="Drag or use the arrow keys to resize (Home, End: smallest, largest). Double-click or press Enter to reset."></div>
 
 			<section class="pane hex" aria-label="Hex">
 				<div class="toolbar">
 					<h2>Hex</h2>
 					<label>Bytes per row <select id="hexWidth"></select></label>
-					<span id="fileInfo" class="muted"></span>
+					<span id="fileInfo" class="muted" role="status"></span>
 				</div>
 				<form id="search" class="searchbar" role="search" autocomplete="off">
 					<select id="searchMode" aria-label="Search for"
@@ -133,7 +133,7 @@
 
 			<div class="splitter split-v" data-split="right" role="separator"
 				aria-orientation="vertical" aria-label="Resize the right column"
-				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+				tabindex="0" title="Drag or use the arrow keys to resize (Home, End: smallest, largest). Double-click or press Enter to reset."></div>
 
 			<div class="col col-right">
 			<section class="pane details" aria-label="Details">
@@ -143,7 +143,7 @@
 
 			<div class="splitter split-h" data-split="details" role="separator"
 				aria-orientation="horizontal" aria-label="Resize the Details pane"
-				tabindex="0" title="Drag to resize. Double-click to reset."></div>
+				tabindex="0" title="Drag or use the arrow keys to resize (Home, End: smallest, largest). Double-click or press Enter to reset."></div>
 
 			<section class="pane issues" aria-label="Issues">
 				<h2>Issues <span id="issueCount" class="muted"></span></h2>

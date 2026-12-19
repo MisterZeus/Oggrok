@@ -10,6 +10,7 @@ const EXPAND_LIMIT = 2000;
 // Node types whose value is shown after the label.
 const VALUE_TYPES = new Set(['field', 'lacing', 'toc', 'comment']);
 const SEVERITIES = [['error', 'error'], ['warning', 'warning'], ['info', 'info message']];
+const SEV_WORD = { error: 'error', warning: 'warning', info: 'info message' };
 
 /** One circled count per severity for the issues inside a node (not its own issues). */
 function badgesHtml(node) {
@@ -18,7 +19,8 @@ function badgesHtml(node) {
   let html = '';
   for (const [sev, word] of SEVERITIES) {
     const n = inner[sev];
-    if (n > 0) html += `<span class="badge badge-${sev}" title="${n} ${word}${n === 1 ? '' : 's'} inside">${n}</span>`;
+    // The count alone means nothing to a screen reader: say what it counts (hidden text).
+    if (n > 0) html += `<span class="badge badge-${sev}" title="${n} ${word}${n === 1 ? '' : 's'} inside"><span class="vh">, </span>${n}<span class="vh"> ${word}${n === 1 ? '' : 's'} inside</span></span>`;
   }
   return html;
 }
@@ -39,6 +41,9 @@ export class TreeView {
     this.filter = new Set(); // severities to show; empty shows every node
     this.playingOffset = -1; // file offset of the page at the audio play position
     this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
+    // ARIA tree: the container keeps focus and points at the selected row (D53).
+    el.setAttribute('role', 'tree');
+    el.setAttribute('aria-label', 'Structure');
 
     el.addEventListener('click', e => {
       const row = e.target.closest('[data-i]');
@@ -162,12 +167,26 @@ export class TreeView {
   }
 
   onKey(e) {
-    if (!this.selected) return;
-    const i = this.indexOf(this.selected);
-    if (i < 0) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!this.flat.length) return;
+    // With nothing selected (or the selection filtered out), the first key picks the first row.
+    const i = this.selected ? this.indexOf(this.selected) : -1;
+    if (i < 0) {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const t = e.key === 'End' ? this.flat.length - 1 : 0;
+      this.onSelect(this.flat[t].node);
+      this.list.scrollToRow(t, 'nearest');
+      return;
+    }
     const node = this.selected;
+    const page = Math.max(1, Math.floor(this.list.visibleRows()) - 1);
     let target = null;
     switch (e.key) {
+      case 'Home': target = this.flat[0].node; break;
+      case 'End': target = this.flat.at(-1).node; break;
+      case 'PageDown': target = this.flat[Math.min(this.flat.length - 1, i + page)].node; break;
+      case 'PageUp': target = this.flat[Math.max(0, i - page)].node; break;
       case 'ArrowDown': target = this.flat[i + 1]?.node; break;
       case 'ArrowUp': target = this.flat[i - 1]?.node; break;
       case 'ArrowRight':
@@ -190,17 +209,30 @@ export class TreeView {
 
   renderRows(first, last) {
     let html = '';
+    let active = '';
     for (let i = first; i < last; i++) {
       const { node, depth } = this.flat[i];
-      const twisty = hasChildren(node) ? (node.expanded ? '▾' : '▸') : '';
+      const open = hasChildren(node) ? node.expanded : null;
+      const twisty = open === null ? '' : open ? '▾' : '▸';
       const sev = worstSeverity(node.issues);
       const value = VALUE_TYPES.has(node.type)
         ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
       const badge = badgesHtml(node);
       const playing = node.type === 'page' && nodeStart(node) === this.playingOffset;
-      html += `<div class="trow${node === this.selected ? ' selected' : ''}${playing ? ' playing' : ''}" data-i="${i}" style="padding-left:${4 + depth * INDENT}px"${playing ? ' title="Playing"' : ''}>`
-        + `<span class="tw">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}${badge}</div>`;
+      const selected = node === this.selected;
+      if (selected) active = `trow-${i}`;
+      // Position among the node's siblings, since only the visible rows are in the DOM.
+      const siblings = node.parent ? childrenOf(node.parent) : [node];
+      const aria = `role="treeitem" id="trow-${i}" aria-level="${depth + 1}" aria-setsize="${siblings.length}" aria-posinset="${siblings.indexOf(node) + 1}"`
+        + ` aria-selected="${selected}"${open === null ? '' : ` aria-expanded="${open}"`}`;
+      // Colour-only cues (issue colour, play bar) get hidden text too.
+      const said = (sev ? ` (${SEV_WORD[sev]})` : '') + (playing ? ' (playing)' : '');
+      html += `<div class="trow${selected ? ' selected' : ''}${playing ? ' playing' : ''}" ${aria} data-i="${i}" style="padding-left:${4 + depth * INDENT}px"${playing ? ' title="Playing"' : ''}>`
+        + `<span class="tw" aria-hidden="true">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}`
+        + `${said ? `<span class="vh">${said}</span>` : ''}${badge}</div>`;
     }
+    if (active) this.el.setAttribute('aria-activedescendant', active);
+    else this.el.removeAttribute('aria-activedescendant');
     return html;
   }
 }

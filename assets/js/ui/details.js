@@ -8,6 +8,7 @@ const MAX_PREVIEW = 16;
 const MAX_RANGES = 8;
 const MAX_ISSUES = 2000;
 const SEV_ICON = { error: '✖', warning: '▲', info: 'ℹ' };
+const SEV_NAME = { error: 'Error', warning: 'Warning', info: 'Info' };
 const SEV_RANK = { error: 0, warning: 1, info: 2 };
 
 // Most severe first, then by file offset. Returns a sorted copy.
@@ -25,7 +26,8 @@ function countsText(c) {
 }
 
 function issueHtml(i) {
-  return `<span class="sev sev-${i.severity}" title="${i.severity}">${SEV_ICON[i.severity]}</span> ${abbrHtml(i.message)}`
+  // The icon is hidden from screen readers, which read the severity as a word instead.
+  return `<span class="sev sev-${i.severity}" title="${i.severity}" aria-hidden="true">${SEV_ICON[i.severity]}</span><span class="vh">${SEV_NAME[i.severity]}:</span> ${abbrHtml(i.message)}`
     + (i.spec ? ` <span class="spec">${abbrHtml(i.spec)}</span>` : '');
 }
 
@@ -78,14 +80,51 @@ export function renderDetails(el, node, bytes, extra = {}) {
   el.innerHTML = html;
 }
 
+/**
+ * The file's issues as a listbox (D53): one tab stop, the arrow keys, Home and End move
+ * between issues, and Enter, Space or a click goes to one.
+ */
 export function renderIssues(listEl, countEl, issues, onPick) {
   countEl.textContent = countsText(countIssues(issues));
-  if (!issues.length) { listEl.innerHTML = '<li class="muted">No issues found.</li>'; return; }
+  listEl.onclick = listEl.onkeydown = null;
+  if (!issues.length) {
+    listEl.setAttribute('role', 'list');
+    listEl.removeAttribute('aria-label');
+    listEl.innerHTML = '<li class="muted">No issues found.</li>';
+    return;
+  }
   const shown = sortIssues(issues).slice(0, MAX_ISSUES);
-  listEl.innerHTML = shown.map((i, k) => `<li data-k="${k}"><span class="at">0x${hexN(i.offset)}</span> ${issueHtml(i)}</li>`).join('')
-    + (issues.length > MAX_ISSUES ? `<li class="muted">… and ${fmtInt(issues.length - MAX_ISSUES)} more</li>` : '');
+  listEl.setAttribute('role', 'listbox');
+  listEl.setAttribute('aria-label', 'Issues');
+  listEl.innerHTML = shown.map((i, k) => `<li role="option" id="issue-${k}" data-k="${k}" tabindex="${k ? -1 : 0}" aria-selected="false"><span class="at">0x${hexN(i.offset)}</span> ${issueHtml(i)}</li>`).join('')
+    + (issues.length > MAX_ISSUES ? `<li role="option" aria-disabled="true" class="muted">… and ${fmtInt(issues.length - MAX_ISSUES)} more</li>` : '');
+  const items = () => listEl.querySelectorAll('[data-k]');
+  const focusItem = li => {
+    for (const x of items()) x.tabIndex = -1;
+    li.tabIndex = 0;
+    li.focus();
+  };
+  const pick = li => {
+    for (const x of listEl.querySelectorAll('[aria-selected="true"]')) x.setAttribute('aria-selected', 'false');
+    li.setAttribute('aria-selected', 'true');
+    focusItem(li);
+    onPick(shown[Number(li.dataset.k)]);
+  };
   listEl.onclick = e => {
     const li = e.target.closest('[data-k]');
-    if (li) onPick(shown[Number(li.dataset.k)]);
+    if (li) pick(li);
+  };
+  listEl.onkeydown = e => {
+    const li = e.target.closest('[data-k]');
+    if (!li || e.ctrlKey || e.altKey || e.metaKey) return;
+    const all = items(), k = Number(li.dataset.k);
+    const next = { ArrowDown: k + 1, ArrowUp: k - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (next !== undefined) {
+      e.preventDefault();
+      if (all[next]) focusItem(all[next]);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      pick(li);
+    }
   };
 }
