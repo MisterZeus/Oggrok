@@ -70,6 +70,7 @@ code { font-family: var(--mono); }
 /* Acronyms (D24): dotted underline, expansion on hover. */
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .tagline { color: var(--muted); }
+.source-link { display: inline-flex; align-items: center; gap: 0.4em; align-self: center; white-space: nowrap; }
 .btn {
   display: inline-block;
   padding: 0.25em 0.9em;
@@ -130,7 +131,7 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 .hex { position: relative; }
 .details { flex: 3 1 0; }
 .details.sized { flex: 0 0 var(--details-h); }
-.issues { flex: 2 1 0; }
+.issues { flex: 1 1 0; } /* Details 3 : Issues 1, so Issues starts 75% down */
 
 /* ---------------------------------------------------------------- splitters */
 
