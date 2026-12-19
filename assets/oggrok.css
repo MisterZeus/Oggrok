@@ -71,9 +71,12 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
   border: 1px solid var(--accent);
   border-radius: 4px;
   color: var(--accent);
+  background: none;
+  font: inherit;
   cursor: pointer;
 }
 .btn:hover { background: rgba(95, 179, 255, 0.12); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .busy { margin-left: auto; color: var(--warning); }
 
 /* ---------------------------------------------------------------- layout */

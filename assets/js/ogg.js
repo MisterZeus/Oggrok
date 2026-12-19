@@ -322,10 +322,13 @@ function newPacket(s, page) {
   };
 }
 
+// A page lists every packet that has bytes on it or ends on it. A packet whose length is a
+// multiple of 255 can end with a 0 lacing value on the next page: it has no bytes there, but
+// it still ends there, and the header placement checks and packet times depend on that.
 function addPiece(packet, page, offset, length) {
   packet.lastPage = page;
-  if (length <= 0) return;
   if (page.packets.at(-1) !== packet) page.packets.push(packet);
+  if (length <= 0) return;
   // An exact-size literal: push() on an empty array would reserve room for 17 elements.
   if (packet.ranges.length === 0) packet.ranges = [[offset, length]];
   else packet.ranges.push([offset, length]);

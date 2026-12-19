@@ -4,7 +4,7 @@
 import { test, assert, eq, Skip } from './harness.js';
 import {
   page, concat, ascii, filled, opusFile, opusStream, opusHead, opusTags, le32,
-  OPUS_HEAD, OPUS_TAGS, VORBIS_ID, VORBIS_COMMENT, VORBIS_SETUP, BOS, EOS,
+  OPUS_HEAD, OPUS_TAGS, VORBIS_ID, VORBIS_COMMENT, VORBIS_SETUP, BOS, EOS, CONTINUED,
 } from './builder.js';
 import { parseOgg } from '../assets/js/ogg.js';
 import { tocConfig, parseOpusPacket, parseAudioPacket } from '../assets/js/opus.js';
@@ -191,6 +191,22 @@ test('Opus header placement: OpusHead alone, OpusTags finishes its page, header 
     page({ flags: EOS, sequence: 1, granule: 960n, packets: audio20(1) }),
   ));
   assert(has(r, 'error', 'second packet is not an OpusTags'), 'missing tags');
+});
+
+test('A header packet whose final 0 lacing value is on the next page still ends on that page', () => {
+  // 510 bytes: two 255 lacing values fill page 1, and the terminating 0 sits alone on page 2.
+  const vendor = ascii('v'.repeat(510 - 8 - 4 - 4));
+  const tags = concat(ascii('OpusTags'), le32(vendor.length), vendor, le32(0));
+  const r = parseOgg(concat(
+    page({ flags: BOS, sequence: 0, packets: [OPUS_HEAD] }),
+    page({ sequence: 1, granule: -1n, lacing: [255, 255], data: tags }),
+    page({ flags: CONTINUED, sequence: 2, granule: 0n, lacing: [0], data: new Uint8Array(0) }),
+    page({ flags: EOS, sequence: 3, granule: 960n, packets: audio20(1) }),
+  ));
+  eq(messages(r), [], 'issues');
+  const p = r.streams[0].packets[1];
+  eq([p.length, p.lastPage.sequence], [510, 2], 'tags length and last page');
+  assert(r.pages[2].packets.includes(p), 'the page where the packet ends lists it');
 });
 
 test('Malformed Opus audio packets are errors on the packet, placed on the right field', () => {
