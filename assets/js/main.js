@@ -17,7 +17,7 @@ const SNIFF_BYTES = 64 * 1024;
 const $ = id => document.getElementById(id);
 
 const state = {
-  files: [],        // [{id, file, status: 'checking'|'ready'|'rejected'|'error', reason, url}]
+  files: [],        // [{id, file, status: 'checking'|'ready'|'rejected'|'error', reason}]
   current: null,    // entry being shown
   result: null,     // parseOgg result for `current`
   timeline: null,   // buildTimeline(result)
@@ -117,6 +117,7 @@ function updateFilterCounts(issues) {
 const player = new PlayerSync({
   audio: $('player'),
   status: $('playPos'),
+  errorBox: $('playError'),
   seekBox: $('seekOnClick'),
   followBox: $('followPlayback'),
   onPlaying: page => {
@@ -188,7 +189,7 @@ function addFiles(fileList) {
   for (const file of fileList) {
     const known = state.files.find(e => sameFile(e.file, file)) || added.find(e => sameFile(e.file, file));
     if (known) { existing = known; continue; }
-    added.push({ id: nextId++, file, status: 'checking', reason: '', url: null });
+    added.push({ id: nextId++, file, status: 'checking', reason: '' });
   }
   if (added.length) {
     state.files.push(...added);
@@ -243,7 +244,7 @@ async function openFile(entry) {
     state.summary = engine.summarize(result, state.timeline);
     entry.parseMs = performance.now() - t0;
     showResult(entry, result);
-    rememberFile(entry.file);
+    rememberFile(entry.file).then(kept => { if (token === openToken) $('keptNote').hidden = !kept; });
   } catch (err) {
     console.error(err);
     entry.status = 'error';
@@ -291,6 +292,7 @@ $('fileList').addEventListener('click', e => {
 
 function showResult(entry, result) {
   document.body.classList.toggle('has-file', !!result);
+  $('keptNote').hidden = true;   // shown again once the new file is stored
   tree.setRoot(result ? result.root : null);
   updateFilterCounts(result ? result.issues : []);
   hex.setData(result);
@@ -304,13 +306,17 @@ function showResult(entry, result) {
   select(result ? result.root : null, 'load');
 }
 
+// One object URL at a time, for the file being shown: the previous one is revoked (D55).
+let playerUrl = null;
+
 function showPlayer(entry) {
   const audio = $('player');
   $('playerTools').hidden = !entry;
-  if (!entry) { audio.removeAttribute('src'); audio.load(); audio.hidden = true; return; }
-  if (!entry.url) entry.url = URL.createObjectURL(entry.file);
-  audio.src = entry.url;
-  audio.hidden = false;
+  const old = playerUrl;
+  playerUrl = entry ? URL.createObjectURL(entry.file) : null;
+  if (entry) { audio.src = playerUrl; audio.hidden = false; }
+  else { audio.removeAttribute('src'); audio.load(); audio.hidden = true; }
+  if (old) URL.revokeObjectURL(old);
 }
 
 /** source: 'tree' | 'hex' | 'issues' | 'load' | 'search' | 'play' */
@@ -341,6 +347,13 @@ function setBusy(text) {
 }
 
 // ---------------------------------------------------------------- input
+
+// D54: the shown file is kept in IndexedDB for a reload; this removes it now.
+$('forgetFile').addEventListener('click', () => {
+  forgetFile();
+  $('keptNote').hidden = true;
+  $('openFiles').focus();   // the button that had focus is gone
+});
 
 // A real button (focusable, Enter and Space) opens the hidden file input.
 $('openFiles').addEventListener('click', () => $('filePicker').click());

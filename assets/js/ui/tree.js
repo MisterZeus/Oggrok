@@ -2,7 +2,7 @@
 
 import { VirtualList } from './vlist.js';
 import { childrenOf, hasChildren, ancestors, innerCounts, totalCount, nodeStart } from '../node.js';
-import { abbrHtml } from '../abbr.js';
+import { nodeTextHtml } from '../abbr.js';
 
 const ROW_HEIGHT = 22;
 const INDENT = 14;
@@ -216,7 +216,7 @@ export class TreeView {
       const twisty = open === null ? '' : open ? '▾' : '▸';
       const sev = worstSeverity(node.issues);
       const value = VALUE_TYPES.has(node.type)
-        ? `<span class="val">${abbrHtml(node.display)}</span>` : '';
+        ? `<span class="val">${nodeTextHtml(node, node.display)}</span>` : '';
       const badge = badgesHtml(node);
       const playing = node.type === 'page' && nodeStart(node) === this.playingOffset;
       const selected = node === this.selected;
@@ -228,7 +228,7 @@ export class TreeView {
       // Colour-only cues (issue colour, play bar) get hidden text too.
       const said = (sev ? ` (${SEV_WORD[sev]})` : '') + (playing ? ' (playing)' : '');
       html += `<div class="trow${selected ? ' selected' : ''}${playing ? ' playing' : ''}" ${aria} data-i="${i}" style="padding-left:${4 + depth * INDENT}px"${playing ? ' title="Playing"' : ''}>`
-        + `<span class="tw" aria-hidden="true">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${abbrHtml(node.label)}</span>${value}`
+        + `<span class="tw" aria-hidden="true">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${nodeTextHtml(node, node.label)}</span>${value}`
         + `${said ? `<span class="vh">${said}</span>` : ''}${badge}</div>`;
     }
     if (active) this.el.setAttribute('aria-activedescendant', active);

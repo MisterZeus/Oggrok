@@ -26,8 +26,8 @@ export class PlayerSync {
    *   pageAtTime: (timeline, t) => index}} opts
    * `pageAtTime` comes from timeline.js, which main.js loads lazily (D47).
    */
-  constructor({ audio, status, seekBox, followBox, onPlaying, onFollow, pageAtTime }) {
-    Object.assign(this, { audio, status, seekBox, followBox, onPlaying, onFollow, pageAtTime });
+  constructor({ audio, status, errorBox, seekBox, followBox, onPlaying, onFollow, pageAtTime }) {
+    Object.assign(this, { audio, status, errorBox, seekBox, followBox, onPlaying, onFollow, pageAtTime });
     this.result = null;
     this.tl = null;
     this.playing = -1;      // physical index of the page at the play position
@@ -43,6 +43,15 @@ export class PlayerSync {
     audio.addEventListener('seeked', wake);
     audio.addEventListener('timeupdate', () => { if (this.active) this.update(); });
     audio.addEventListener('emptied', () => this.reset());
+    // A file Oggrok reads is not always one the browser can play (Theora video, Speex, or Ogg
+    // FLAC in some browsers): say so instead of leaving a player that does nothing (D55).
+    audio.addEventListener('error', () => {
+      if (!audio.getAttribute('src') || !audio.error) return;   // the source was just removed
+      const code = audio.error.code;
+      errorBox.textContent = code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ? 'This browser cannot play this file.'
+        : code === MediaError.MEDIA_ERR_DECODE ? 'Playback stopped: the browser could not decode the audio.'
+          : 'Playback failed.';
+    });
   }
 
   get seekOnClick() { return this.seekBox.checked; }
@@ -56,6 +65,7 @@ export class PlayerSync {
 
   reset() {
     this.active = false;
+    this.errorBox.textContent = '';
     if (this.playing !== -1) { this.playing = -1; this.onPlaying(null); }
     this.status.textContent = '';
   }

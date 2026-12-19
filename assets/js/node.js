@@ -1,7 +1,9 @@
 // The node tree that the parser produces and the views render.
 //
 // A node: { type, label, ranges: [[offset, length], ...], value, display, bits,
-//           children, lazy, issues, issueCounts, parent, expanded }
+//           children, lazy, issues, issueCounts, parent, expanded, plain }
+// `plain` marks a node whose label and display are text from the file (a tag): the UI shows
+// them without glossary tooltips (D55).
 // `lazy` is an optional function that builds the children on first use, so that
 // big files do not need a node for every lacing value or packet up front.
 // `issueCounts` ({error, warning, info}) counts issues in the node's whole subtree, by

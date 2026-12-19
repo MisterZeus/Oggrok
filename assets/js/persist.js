@@ -37,14 +37,18 @@ export function isReload() {
   return nav ? nav.type === 'reload' : false;
 }
 
-/** Stores `file` for the next reload, or forgets the stored one if `file` is too big. */
+/**
+ * Stores `file` for the next reload, or forgets the stored one if `file` is too big.
+ * Returns true if `file` is now stored (the page then says so and offers to forget it, D54).
+ */
 export async function rememberFile(file) {
   try {
-    if (file.size < REMEMBER_LIMIT) await run('readwrite', s => s.put(file, KEY));
-    else await forgetFile();
+    if (file.size < REMEMBER_LIMIT) { await run('readwrite', s => s.put(file, KEY)); return true; }
+    await forgetFile();
   } catch (err) {
     console.warn('Could not remember the file for reload:', err);
   }
+  return false;
 }
 
 export async function forgetFile() {

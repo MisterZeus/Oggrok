@@ -7,6 +7,7 @@
 import { addChild } from './node.js';
 import { fmtInt, hexN } from './bytes.js';
 import { issue, addIssue, packetData, PacketMap, u16, i16, u32, FLAG_EOS, isNegativeGranule, granuleHex } from './packet.js';
+import { checkAlone, checkSecondPage, checkFreshPage, checkHeaderGranules, checkHasData } from './granule.js';
 import { parseComments } from './comments.js';
 
 const SPEC_PACKET = 'RFC 6716 §3';
@@ -415,10 +416,7 @@ export function analyzeOpus(bytes, s) {
   } else {
     s.issues.push(issue('error', 'The first packet is not an OpusHead', SPEC_LAYOUT, head.firstPage.offset, 1));
   }
-  const page0 = s.pages[0];
-  if (head.firstPage !== page0 || head.lastPage !== page0 || page0.packets.length !== 1 || (s.packets[1]?.firstPage === page0)) {
-    page0.issues.push(issue('error', 'OpusHead must be alone on the first page, and complete on it', SPEC_LAYOUT, page0.offset, page0.length));
-  }
+  checkAlone(s, SPEC_LAYOUT, 'OpusHead');
 
   // Comment header
   const tags = pk[1];
@@ -428,30 +426,16 @@ export function analyzeOpus(bytes, s) {
     opus.vendor = r.vendor;
     opus.comments = r.comments;
     for (const i of r.issues) addIssue(tags, i);
-    if (tags.firstPage.streamIndex !== 1) {
-      addIssue(tags, issue('error', 'OpusTags must begin on the second page of the stream', SPEC_LAYOUT, tags.ranges[0]?.[0] ?? tags.firstPage.offset, 1, 'packet'));
-    }
-    const lastPage = tags.lastPage;
-    if (lastPage.packets.at(-1) !== tags || pk[2]?.firstPage === lastPage) {
-      lastPage.issues.push(issue('error', 'OpusTags must finish its page: audio data must start on a fresh page', SPEC_LAYOUT, lastPage.offset, lastPage.length));
-    }
+    checkSecondPage(s, SPEC_LAYOUT, 'OpusTags');
+    checkFreshPage(s, 2, SPEC_LAYOUT, 'audio data', 'OpusTags');
   } else if (tags) {
     s.issues.push(issue('error', 'The second packet is not an OpusTags comment header', SPEC_LAYOUT, tags.ranges[0]?.[0] ?? tags.firstPage.offset, 1));
   }
 
-  // Header pages have granule position 0.
+  // Header pages have granule position 0; a stream that ends after its headers has nothing to play (D32).
   const headerEnd = pk[opus.audioStart - 1].lastPage.streamIndex;
-  for (const p of [head.lastPage, opus.audioStart === 2 ? tags.lastPage : null]) {
-    if (p && p.granule !== 0n && p.granule !== -1n) {
-      p.issues.push(issue('error', `Header page granule position must be 0, not ${p.granule}`, SPEC_GRANULE, p.offset + 6, 8, 'granule'));
-    }
-  }
-
-  // A stream that ends after its headers has nothing to play (D32).
-  if (opus.audioStart === 2 && pk.length === 2 && tags.complete) {
-    const last = s.pages.at(-1);
-    s.issues.push(issue('warning', 'No audio data: the stream ends after its headers', SPEC_LAYOUT, last.offset, last.length));
-  }
+  checkHeaderGranules(s, opus.audioStart, 'error', SPEC_GRANULE);
+  if (opus.audioStart === 2) checkHasData(s, 2, SPEC_LAYOUT);
 
   // Audio packets: validate, and add up the samples that complete on each page.
   const n = s.pages.length;

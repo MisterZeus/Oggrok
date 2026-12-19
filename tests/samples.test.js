@@ -17,7 +17,7 @@ const NO_EOS = ['warning', 'has no EOS page'];
 const TRUNCATED = [['error', 'Page truncated'], ['error', 'Packet cut off by the end of the file'], NO_EOS];
 const NO_EQUALS = ['warning', 'Comment has no "="'];
 // Old encoders: header page granules, and audio sharing the setup header's page (Vorbis I §A.2).
-const OLD_VORBIS = [NO_EQUALS, ['warning', 'No packet ends on this page'], ['warning', 'Header page granule position should be'],
+const OLD_VORBIS = [NO_EQUALS, ['warning', 'No packet ends on this page'], ['warning', 'Header page granule position must be'],
   ['error', 'The setup header must finish its page']];
 
 const V = (n = 1) => ({ streams: n, codec: 'Vorbis' });

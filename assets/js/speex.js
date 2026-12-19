@@ -307,5 +307,34 @@ export function speexDescribe(s) {
     vendor: x.vendor, comments: x.comments,
     channels: x.head?.channels ?? null, rate: x.head?.rate ?? null,
     detail: x.head ? { ...x.head, modeName: MODE_NAME[x.head.mode] ?? 'unknown', mix: x.mix } : null,
+    rows: x.head ? speexRows(x) : [],
+    mix: x.mix.frames ? speexMix(x) : null,
+  };
+}
+
+function speexRows(x) {
+  const h = x.head;
+  return [
+    ['Mode', MODE_NAME[h.mode] ?? 'unknown'],
+    ['Channels', String(h.channels)],
+    ['Sample rate', `${fmtInt(h.rate)} Hz`],
+    ['Bitrate', h.bitrate > 0 ? `${fmtInt(h.bitrate)} bit/s` : 'not given'],
+    ['Frames', `${fmtInt(h.frameSize)} samples each, ${h.framesPerPacket} per packet`],
+    ['VBR', h.vbr ? 'yes' : 'no'],
+    ['Encoder', `Speex ${h.version}`],
+    h.extraHeaders ? ['Extra headers', String(h.extraHeaders)] : null,
+  ];
+}
+
+function speexMix(x) {
+  const m = x.mix;
+  const inband = Object.values(m.inband).reduce((a, b) => a + b, 0);
+  return {
+    title: 'Audio frames by mode',
+    tables: [
+      { title: 'Narrowband mode', counts: m.nb, total: m.frames, name: k => `NB mode ${k} (${(NB_BITRATE[k] / 1000).toFixed(2)} kbit/s)` },
+      x.head.mode > 0 ? { title: 'Wideband layers', counts: m.wb, total: m.frames, name: k => (k === 'none' ? 'none' : `WB mode ${k.replace('+', ', UWB mode ')}`) } : null,
+      inband ? { title: 'In-band messages', counts: m.inband, total: inband } : null,
+    ].filter(Boolean),
   };
 }

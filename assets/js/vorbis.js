@@ -6,6 +6,7 @@
 
 import { fmtInt, hexN } from './bytes.js';
 import { issue, addIssue, packetData, PacketMap, u32, i32, isNegativeGranule, granuleHex } from './packet.js';
+import { checkAlone, checkSecondPage, checkFreshPage, checkHeaderGranules, checkHasData } from './granule.js';
 import { parseComments } from './comments.js';
 
 const SPEC_ID = 'Vorbis I spec §4.2.2';
@@ -204,26 +205,11 @@ export function analyzeVorbis(bytes, s) {
   v.audioStart = i;
   if (pk.length >= 3 && i < 3) return;   // header order is broken: do not read the rest as audio
 
-  const page0 = s.pages[0];
-  if (pk[0].lastPage !== page0 || page0.packets.length !== 1 || pk[1]?.firstPage === page0) {
-    page0.issues.push(issue('error', 'The identification header must be alone on the first page, and complete on it', SPEC_OGG, page0.offset, page0.length));
-  }
-  if (pk[1] && pk[1].firstPage.streamIndex !== 1) {
-    addIssue(pk[1], issue('error', 'The comment header must begin on the second page of the stream', SPEC_OGG, pk[1].ranges[0]?.[0] ?? pk[1].firstPage.offset, 1, 'packet'));
-  }
-  if (pk[2]) {
-    const lp = pk[2].lastPage;
-    if (lp.packets.at(-1) !== pk[2] || pk[3]?.firstPage === lp) {
-      lp.issues.push(issue('error', 'The setup header must finish its page: audio data must start on a fresh page', SPEC_OGG, lp.offset, lp.length));
-    }
-  }
+  checkAlone(s, SPEC_OGG, 'identification header');
+  checkSecondPage(s, SPEC_OGG, 'comment header');
+  if (i === 3) checkFreshPage(s, 3, SPEC_OGG, 'audio data', 'setup header');
+  checkHeaderGranules(s, i, 'warning', SPEC_OGG);
   const headerEnd = pk[i - 1].lastPage.streamIndex;
-  for (let k = 0; k <= headerEnd && k < s.pages.length; k++) {
-    const p = s.pages[k];
-    if (p.granule !== 0n && p.granule !== -1n) {
-      p.issues.push(issue('warning', `Header page granule position should be 0, not ${p.granule}`, SPEC_OGG, p.offset + 6, 8, 'granule'));
-    }
-  }
 
   for (let k = i; k < pk.length; k++) {
     const p = pk[k];
@@ -239,10 +225,7 @@ export function analyzeVorbis(bytes, s) {
       p.issues.push(issue('warning', `Granule position ${p.granule} (stored as ${granuleHex(p.granule)}) is negative: a valid granule position is positive, and only -1 has a meaning (no packet completes on the page)`, SPEC_OGG, p.offset + 6, 8, 'granule'));
     }
   }
-  if (i === 3 && pk.length === 3 && pk[2].complete) {
-    const last = s.pages.at(-1);
-    s.issues.push(issue('warning', 'No audio data: the stream ends after its headers', SPEC_OGG, last.offset, last.length));
-  }
+  if (i === 3) checkHasData(s, 3, SPEC_OGG);
   for (let k = s.pages.length - 1; k >= 0; k--) {
     const g = s.pages[k].granule;
     if (g !== -1n && !isNegativeGranule(g)) { v.lastGranule = g; break; }
