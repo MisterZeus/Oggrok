@@ -329,6 +329,8 @@ function setBusy(text) {
 
 // ---------------------------------------------------------------- input
 
+// A real button (focusable, Enter and Space) opens the hidden file input.
+$('openFiles').addEventListener('click', () => $('filePicker').click());
 $('filePicker').addEventListener('change', e => {
   addFiles(e.target.files);
   e.target.value = '';   // allow picking the same file again
