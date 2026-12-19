@@ -83,6 +83,8 @@ export class VirtualList {
   }
 
   render() {
+    // A render now makes a scheduled one redundant.
+    if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
     const top = this.topRow();
     const first = Math.floor(top);
     const last = Math.min(this.count, first + Math.ceil(this.visibleRows()) + 2);

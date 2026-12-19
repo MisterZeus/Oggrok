@@ -5,7 +5,7 @@
 
 import { fmtInt, hexN } from './bytes.js';
 import { makeNode, addChild } from './node.js';
-import { issue, addIssue, packetData, PacketMap, be16, be24, be32, be64, decodeUtf8, clip } from './packet.js';
+import { issue, addIssue, packetData, packetPrefix, PacketMap, be16, be24, be32, be64, decodeUtf8, clip } from './packet.js';
 import { parseComments, PICTURE_TYPES } from './comments.js';
 import { checkGranules, checkHeaderGranules, checkHasData, checkFreshPage, checkAlone, firstPageAfter, granuleDuration } from './granule.js';
 
@@ -78,9 +78,15 @@ export function channelCoding(bits) {
  * Reads a frame header and checks both CRCs. Offsets are relative to `d` (the packet).
  * Returns { problems: [{severity, message, spec, off, len}], fatal, strategy, blockBits, rateBits,
  * chanBits, depthBits, number, numberLen, blockSize, sizeLen, rate, rateLen, channels, depth,
- * crcOff, headerLen, crc16Ok }.
+ * crcOff, headerLen, crc16Ok }. With `footer` false the CRC-16 is not checked (crc16Ok stays
+ * null), so `d` need only hold the frame's first HEADER_MAX bytes.
  */
-export function parseFrameHeader(d) {
+// The longest frame header (4 fixed bytes, a 7-byte coded number, 2-byte uncommon block size and
+// sample rate, CRC-8) plus the 2-byte footer: enough for every check but the CRC-16 to come out
+// the same as on the whole frame.
+const HEADER_MAX = 18;
+
+export function parseFrameHeader(d, footer = true) {
   const r = {
     problems: [], fatal: false, strategy: 0, blockBits: 0, rateBits: 0, chanBits: 0, depthBits: 0,
     number: 0, numberLen: 0, blockSize: 0, sizeLen: 0, rate: 0, rateLen: 0, channels: 0, depth: 0,
@@ -148,6 +154,7 @@ export function parseFrameHeader(d) {
   r.headerLen = p + 1;
   const c8 = crc8(d, 0, p);
   if (c8 !== d[p]) bad(`Frame header CRC-8 mismatch: stored 0x${hexN(d[p], 2)}, computed 0x${hexN(c8, 2)}`, p, 1, SPEC_CRC8);
+  if (!footer) return r;
   const c16 = crc16(d, 0, d.length - 2);
   r.crc16 = be16(d, d.length - 2);
   r.crc16Computed = c16;
@@ -637,7 +644,8 @@ export function flacDuration(s) {
 /** Samples in an audio packet (its frame's block size), or 0. */
 export function flacPacketSamples(bytes, s, p) {
   if (p.index < (s.flac?.audioStart ?? 1) || !p.complete || p.length < 6) return 0;
-  const r = parseFrameHeader(packetData(bytes, p));
+  // Called for every packet when times are worked out: skip the frame-wide CRC-16 and the copy.
+  const r = parseFrameHeader(packetPrefix(bytes, p, HEADER_MAX), false);
   return r.fatal ? 0 : r.blockSize;
 }
 

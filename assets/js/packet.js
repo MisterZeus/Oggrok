@@ -34,6 +34,25 @@ export function packetData(bytes, packet) {
   return out;
 }
 
+/**
+ * The first `n` bytes of a packet (fewer if it is shorter): a view when they sit in its first
+ * piece, otherwise a small copy. For reading a header without copying a large packet.
+ */
+export function packetPrefix(bytes, packet, n) {
+  n = Math.min(n, packet.length);
+  const rs = packet.ranges;
+  if (!rs.length || rs[0][1] >= n) return rs.length ? bytes.subarray(rs[0][0], rs[0][0] + n) : new Uint8Array(0);
+  const out = new Uint8Array(n);
+  let k = 0;
+  for (const [o, l] of rs) {
+    const take = Math.min(l, n - k);
+    out.set(bytes.subarray(o, o + take), k);
+    k += take;
+    if (k === n) break;
+  }
+  return out;
+}
+
 /** Maps offsets inside a packet to file offsets. */
 export class PacketMap {
   constructor(packet) {
