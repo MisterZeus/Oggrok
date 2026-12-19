@@ -62,7 +62,7 @@ export function pictureSummary(pic) {
   const typeName = PICTURE_TYPES[pic.type] ?? `reserved type ${pic.type}`;
   const size = pic.width || pic.height ? `, ${pic.width}×${pic.height}` : '';
   const desc = pic.description ? `, "${clip(pic.description, 60)}"` : '';
-  return `${typeName}, ${pic.mime || 'no MIME type'}${size}, ${fmtInt(pic.dataLength)} bytes of image data${desc}`;
+  return `${typeName}, ${pic.mime ? `"${clip(pic.mime, 60)}"` : 'no MIME type'}${size}, ${fmtInt(pic.dataLength)} bytes of image data${desc}`;
 }
 
 /**
@@ -142,7 +142,8 @@ export function parseComments(d, pos, map, { opus = false, framing = false, spec
     }
     seen.set(KEY, true);
 
-    const cn = map.node('comment', `${clip(key || '(no name)', 40)}`, pos, 4 + len, { value: text, display });
+    // A tag's name and value are file text: no glossary tooltips on them (`plain`, D55).
+    const cn = map.node('comment', `${clip(key || '(no name)', 40)}`, pos, 4 + len, { value: text, display, plain: true });
     addChild(cn, map.node('field', 'Length', pos, 4, { value: len, display: `${fmtInt(len)} bytes` }));
     addChild(cn, map.node('field', 'String', pos + 4, len, { value: text, display: `"${clip(text)}"` }));
     issues.push(...own);

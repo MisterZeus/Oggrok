@@ -2,7 +2,7 @@
 
 import { escapeHtml, fmtOffset, fmtInt, hex2, hexN } from '../bytes.js';
 import { nodeStart, nodeSize, innerCounts, totalCount, countIssues } from '../node.js';
-import { abbrHtml } from '../abbr.js';
+import { abbrHtml, nodeTextHtml } from '../abbr.js';
 
 const MAX_PREVIEW = 16;
 const MAX_RANGES = 8;
@@ -48,7 +48,7 @@ export function renderDetails(el, node, bytes, extra = {}) {
     const more = node.ranges.length > MAX_RANGES ? `<br>… ${node.ranges.length - MAX_RANGES} more` : '';
     rows.push(['Ranges', `${node.ranges.length} pieces<br>${shown}${more}`, true]);
   }
-  if (node.display !== undefined) rows.push(['Value', abbrHtml(node.display), true]);
+  if (node.display !== undefined) rows.push(['Value', nodeTextHtml(node, node.display), true]);
   if (size > 0 && size <= MAX_PREVIEW * 4) {
     const [o] = node.ranges[0];
     const n = Math.min(node.ranges[0][1], MAX_PREVIEW);
@@ -58,7 +58,7 @@ export function renderDetails(el, node, bytes, extra = {}) {
   }
   for (const [k, v] of extra.rows ?? []) rows.push([k, v, true]);
 
-  let html = `<h3>${abbrHtml(node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
+  let html = `<h3>${nodeTextHtml(node, node.label)}</h3><p class="muted type">${escapeHtml(node.type)}</p>`;
   html += '<table class="kv">' + rows.map(([k, v, raw]) => `<tr><th>${k}</th><td>${raw ? v : escapeHtml(v)}</td></tr>`).join('') + '</table>';
 
   if (node.bits) {

@@ -23,6 +23,14 @@ test('abbr: speaker positions and ID expand', () => {
 
 test('abbr: whole words only, and text is escaped', () => {
   eq(abbrHtml('BOSS EOSx <b>'), 'BOSS EOSx &lt;b&gt;');
-  eq(abbrHtml('"EOS"'), '&quot;<abbr title="End Of Stream">EOS</abbr>&quot;');
+  eq(abbrHtml('"EOS"'), '&quot;EOS&quot;', 'quoted text is left alone');
   eq(abbrHtml(undefined), '');
+});
+
+test('abbr: file text in quotes gets no tooltips; plain nodes get none at all (D55)', async () => {
+  const { nodeTextHtml } = await import('../assets/js/abbr.js');
+  eq(abbrHtml('Field name "PCM rip" is not valid: it must be non-empty ASCII'),
+    'Field name &quot;PCM rip&quot; is not valid: it must be non-empty <abbr title="American Standard Code for Information Interchange">ASCII</abbr>');
+  eq(nodeTextHtml({ plain: true }, 'COMMENT=PCM <rip>'), 'COMMENT=PCM &lt;rip&gt;');
+  eq(nodeTextHtml({}, 'CRC'), '<abbr title="Cyclic Redundancy Check">CRC</abbr>');
 });

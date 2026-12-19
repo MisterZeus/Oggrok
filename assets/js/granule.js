@@ -1,9 +1,12 @@
-// Granule position checks shared by the codecs whose granule counts samples (or frames)
-// at the end of the last packet that completes on a page: FLAC (RFC 9639 §10.1) and
-// Speex (Speex manual §7.3). Opus has its own rules (pre-skip, end trimming, RFC 7845 §4).
+// Header placement and granule position checks shared by the codec layers (D55). Every
+// codec uses the placement checks (first packet alone on page 0, comment header on page 1,
+// headers finishing their page, header page granules, a stream with no data).
+// `checkGranules` is for codecs whose granule counts samples (or frames) at the end of the
+// last packet that completes on a page: FLAC (RFC 9639 §10.1) and Speex (Speex manual §7.3).
+// Opus has its own granule rules (pre-skip, end trimming, RFC 7845 §4).
 // Pure: no DOM.
 
-import { issue, isNegativeGranule, granuleHex } from './packet.js';
+import { issue, addIssue, isNegativeGranule, granuleHex } from './packet.js';
 
 /**
  * Walks the audio pages of stream `s`, from stream page index `first`, and checks that each
@@ -92,14 +95,25 @@ export function checkHasData(s, audioStart, spec, what = 'audio data') {
   }
 }
 
-/** The header packets [0, n) must finish their page: the first data packet starts a fresh page. */
-export function checkFreshPage(s, n, spec, what = 'audio data') {
+/**
+ * The header packets [0, n) must finish their page: the first data packet starts a fresh page.
+ * `name` is the last header packet's name in the message.
+ */
+export function checkFreshPage(s, n, spec, what = 'audio data', name = 'last header packet') {
   const pk = s.packets;
   const hdr = pk[n - 1];
   if (!hdr) return;
   const lp = hdr.lastPage;
   if (lp.packets.at(-1) !== hdr || pk[n]?.firstPage === lp) {
-    lp.issues.push(issue('error', `The last header packet must finish its page: ${what} must start on a fresh page`, spec, lp.offset, lp.length));
+    lp.issues.push(issue('error', `The ${name} must finish its page: ${what} must start on a fresh page`, spec, lp.offset, lp.length));
+  }
+}
+
+/** The second packet (the comment header) must begin the stream's second page. */
+export function checkSecondPage(s, spec, name) {
+  const p = s.packets[1];
+  if (p && p.firstPage.streamIndex !== 1) {
+    addIssue(p, issue('error', `The ${name} must begin on the second page of the stream`, spec, p.ranges[0]?.[0] ?? p.firstPage.offset, 1, 'packet'));
   }
 }
 

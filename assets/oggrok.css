@@ -173,10 +173,14 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
 #fileList .st-rejected, #fileList .st-error { color: var(--muted); cursor: not-allowed; }
 #fileList .st-rejected .fmeta, #fileList .st-error .fmeta { color: var(--error); }
 #player { width: calc(100% - 1.5em); margin: 0 0.75em 0.3em; }
+.kept-note { margin: 0 0.75em 0.4em; font-size: 0.8em; }
+.linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .player-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 1em; padding: 0 0.75em 0.6em; font-size: 0.85em; }
 .player-tools label { color: var(--muted); cursor: pointer; white-space: nowrap; }
 #playPos { font-family: var(--mono); font-size: 12px; }
 #playPos:not(:empty)::before { content: "▶ "; color: var(--play); }
+.play-error { color: var(--warning); }
 
 /* ---------------------------------------------------------------- virtual lists */
 

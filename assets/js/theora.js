@@ -7,7 +7,7 @@
 import { fmtInt, hexN } from './bytes.js';
 import { issue, addIssue, packetData, packetPrefix, PacketMap, be16, be24, be32, BitReader, isNegativeGranule, granuleHex } from './packet.js';
 import { parseComments } from './comments.js';
-import { checkHeaderGranules, checkHasData, checkFreshPage, checkAlone, firstPageAfter } from './granule.js';
+import { checkHeaderGranules, checkHasData, checkFreshPage, checkAlone, checkSecondPage, firstPageAfter } from './granule.js';
 
 const SPEC_COMMON = 'Theora spec §6.1';
 const SPEC_ID = 'Theora spec §6.2';
@@ -229,9 +229,7 @@ export function analyzeTheora(bytes, s) {
   if (pk.length >= 3 && i < 3) return;   // header order is broken: do not read the rest as video
 
   checkAlone(s, SPEC_HEADERS, 'identification header');
-  if (pk[1] && pk[1].firstPage.streamIndex !== 1) {
-    addIssue(pk[1], issue('error', 'The comment header must begin the second page of the stream', SPEC_HEADERS, at(pk[1]), 1, 'packet'));
-  }
+  checkSecondPage(s, SPEC_HEADERS, 'comment header');
   checkFreshPage(s, i, SPEC_DATA, 'video data');
   checkHeaderGranules(s, i, 'error', SPEC_HEADERS);
   checkHasData(s, i, SPEC_DATA, 'video data');
@@ -350,5 +348,24 @@ export function theoraDescribe(s) {
     audioPackets: Math.max(0, s.packets.length - t.audioStart),
     vendor: t.vendor, comments: t.comments, channels: null, rate: null,
     detail: t.id ? { ...t.id, colourSpace: COLOUR_SPACE[t.id.cs] ?? 'reserved', pixelFormat: PIXEL_FORMAT[t.id.pf], mix: t.mix, extraHeaders: t.extraHeaders } : null,
+    rows: t.id ? theoraRows(t.id) : [],
+    mix: t.mix.frames ? {
+      title: 'Video frames',
+      tables: [{ title: 'Frame type', counts: { keyframes: t.mix.key, 'inter frames': t.mix.inter, 'dropped (empty packet)': t.mix.dropped }, total: t.mix.frames }],
+    } : null,
   };
+}
+
+function theoraRows(id) {
+  return [
+    ['Picture', `${fmtInt(id.picw)}×${fmtInt(id.pich)} px${id.picx || id.picy ? ` at (${id.picx}, ${id.picy})` : ''} in a ${fmtInt(id.fmbw * 16)}×${fmtInt(id.fmbh * 16)} frame`],
+    ['Frame rate', `${+id.fps.toFixed(3)} fps (${fmtInt(id.frn)}/${fmtInt(id.frd)})`],
+    ['Pixel aspect ratio', id.parn && id.pard ? `${id.parn}:${id.pard}` : 'not given'],
+    ['Pixel format', PIXEL_FORMAT[id.pf]],
+    ['Colour space', COLOUR_SPACE[id.cs] ?? 'reserved'],
+    ['Nominal bitrate', id.nombr ? `${fmtInt(id.nombr)} bit/s` : 'not given'],
+    ['Quality hint', `${id.qual} of 63`],
+    ['Keyframe granule shift', String(id.kfgshift)],
+    ['Version', `${id.vmaj}.${id.vmin}.${id.vrev}`],
+  ];
 }

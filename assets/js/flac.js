@@ -6,7 +6,7 @@
 import { fmtInt, hexN } from './bytes.js';
 import { makeNode, addChild } from './node.js';
 import { issue, addIssue, packetData, packetPrefix, PacketMap, be16, be24, be32, be64, decodeUtf8, clip } from './packet.js';
-import { parseComments, PICTURE_TYPES } from './comments.js';
+import { parseComments, PICTURE_TYPES, pictureSummary } from './comments.js';
 import { checkGranules, checkHeaderGranules, checkHasData, checkFreshPage, checkAlone, firstPageAfter, granuleDuration } from './granule.js';
 
 const SPEC_OGG = 'RFC 9639 §10.1';
@@ -697,5 +697,31 @@ export function flacDescribe(s) {
       totalSamples: info.totalSamples, md5: info.md5, version: `${info.major}.${info.minor}`,
       blocks: f.blocks, pictures: f.pictures, mix: f.mix, strategy: f.strategy,
     } : null,
+    rows: info ? flacRows(f, info) : [],
+    mix: f.mix.frames ? {
+      title: 'Audio frames by frame header',
+      tables: [
+        { title: 'Block size', counts: f.mix.blockSize, total: f.mix.frames, name: k => `${fmtInt(Number(k))} samples` },
+        { title: 'Channel coding', counts: f.mix.coding, total: f.mix.frames },
+      ],
+    } : null,
   };
+}
+
+function flacRows(f, info) {
+  const range = (a, b, unit) => (a === b ? `${fmtInt(a)} ${unit}` : `${fmtInt(a)} to ${fmtInt(b)} ${unit}`);
+  const blocks = Object.entries(f.blocks).map(([t, n]) => `${BLOCK_TYPE_NAME[t] ?? `type ${t}`}${n > 1 ? ` × ${n}` : ''}`).join(', ');
+  return [
+    ['Channels', String(info.channels)],
+    ['Sample rate', `${fmtInt(info.rate)} Hz`],
+    ['Bits per sample', String(info.bps)],
+    ['Block size', `${range(info.minBlock, info.maxBlock, 'samples')}${f.strategy === null ? '' : f.strategy ? ' (variable)' : ' (fixed)'}`],
+    info.minFrame || info.maxFrame ? ['Frame size', info.minFrame && info.maxFrame ? range(info.minFrame, info.maxFrame, 'bytes')
+      : `${info.minFrame ? fmtInt(info.minFrame) : 'unknown'} to ${info.maxFrame ? fmtInt(info.maxFrame) : 'unknown'} bytes`] : null,
+    ['Total samples', info.totalSamples ? fmtInt(info.totalSamples) : 'not given'],
+    ['MD5', /^0+$/.test(info.md5) ? 'not given' : info.md5],
+    ['Mapping version', `${info.major}.${info.minor}`],
+    ['Metadata blocks', `Streaminfo${blocks ? `, ${blocks}` : ''}`],
+    ...f.pictures.map(pic => ['Picture', pictureSummary(pic)]),
+  ];
 }

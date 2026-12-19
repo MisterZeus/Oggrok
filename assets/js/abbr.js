@@ -50,7 +50,18 @@ export const GLOSSARY = {
 // contain a match inside an entity (entities are lowercase or numeric).
 const PATTERN = new RegExp(`\\b(${Object.keys(GLOSSARY).join('|')})\\b`, 'g')
 
-/** Escapes `text` for HTML and wraps every known acronym in an <abbr> with its expansion. */
+/**
+ * Escapes `text` for HTML and wraps every known acronym in an <abbr> with its expansion.
+ * Text in double quotes is left alone: that is how messages and fields quote text taken
+ * from the file (a tag value, a vendor string), where "PCM" is not ours to explain (D55).
+ */
 export function abbrHtml(text) {
-  return escapeHtml(text ?? '').replace(PATTERN, a => `<abbr title="${escapeHtml(GLOSSARY[a])}">${a}</abbr>`)
+  return String(text ?? '').split(/("[^"]*")/).map((part, i) => (i % 2
+    ? escapeHtml(part)
+    : escapeHtml(part).replace(PATTERN, a => `<abbr title="${escapeHtml(GLOSSARY[a])}">${a}</abbr>`))).join('')
+}
+
+/** abbrHtml for a node's label or display, or plain escaping for a node that shows file text (`plain`). */
+export function nodeTextHtml(node, text) {
+  return node.plain ? escapeHtml(text ?? '') : abbrHtml(text)
 }

@@ -10,7 +10,6 @@ import { CODECS, SUPPORTED_CODECS } from './codecs.js';
 
 const SPEC_PAGE = 'RFC 3533 §6';
 const SPEC_MUX = 'RFC 3533 §4';
-const SPEC_OPUS_FILE = 'RFC 7845 §9';
 const CAPTURE = 'OggS';
 const HEADER_LEN = 27;
 const FLAG_RESERVED = 0xf8;
@@ -23,26 +22,23 @@ export function findCapture(bytes, from) {
   return -1;
 }
 
+// Signatures come from the codec registry (codecs.js, D55). Streams that are recognised
+// but not decoded are named here only.
+const SIGNATURES = [
+  ...Object.entries(CODECS).map(([name, c]) => [c.signature, name]),
+  ['fishead\0', 'Skeleton'],
+];
+const HEADER_KINDS = Object.values(CODECS).flatMap(c => c.headerKinds ?? []);
+
 /** Codec of a logical stream, from the start of its first (BOS) packet. */
 export function detectCodec(bytes, pos, len) {
-  const has = s => len >= s.length && startsWith(bytes, pos, s);
-  if (has('OpusHead')) return 'Opus';
-  if (has('\x01vorbis')) return 'Vorbis';
-  if (has('\x7fFLAC')) return 'FLAC';
-  if (has('\x80theora')) return 'Theora';
-  if (has('Speex   ')) return 'Speex';
-  if (has('fishead\0')) return 'Skeleton';
+  for (const [sig, name] of SIGNATURES) if (len >= sig.length && startsWith(bytes, pos, sig)) return name;
   return 'unknown';
 }
 
 /** Name of a recognised header packet, from its first bytes. */
 function headerPacketKind(head) {
-  const has = s => head.length >= s.length && startsWith(head, 0, s);
-  if (has('OpusHead')) return 'OpusHead';
-  if (has('OpusTags')) return 'OpusTags';
-  if (has('\x01vorbis')) return 'Vorbis ID header';
-  if (has('\x03vorbis')) return 'Vorbis comment header';
-  if (has('\x05vorbis')) return 'Vorbis setup header';
+  for (const [sig, kind] of HEADER_KINDS) if (head.length >= sig.length && startsWith(head, 0, sig)) return kind;
   return null;
 }
 
@@ -244,15 +240,17 @@ function assembleStreams(bytes, pages) {
       } else {
         s = newStream(page.serial, link, page, bytes);
         // Open streams of the current link. One left unfinished in an earlier link (by the
-        // Opus rule below) does not hold the next link back.
+        // one-per-link rule below) does not hold the next link back.
         const open = [...active.values()].filter(x => x.link === link);
-        const openOpus = open.find(x => x.codec === 'Opus');
+        const onePerLink = CODECS[s.codec]?.onePerLink;
+        const openSame = onePerLink ? open.find(x => x.codec === s.codec) : null;
         if (open.length === 0 && streams.length > 0) { link++; sawDataInLink = false; }
-        else if (sawDataInLink && s.codec === 'Opus' && openOpus) {
-          // An Ogg Opus link holds exactly one Opus stream, so an Opus BOS after data pages,
-          // while another Opus stream has not ended, starts the next chain link (D32).
+        else if (sawDataInLink && openSame) {
+          // A link holds one stream of such a codec (an Ogg Opus link holds exactly one Opus
+          // stream), so its BOS after data pages, while another has not ended, starts the
+          // next chain link (D32).
           link++; sawDataInLink = false;
-          page.issues.push(issue('warning', `BOS page while stream 0x${hexN(openOpus.serial)} has not ended (no EOS page): read as the start of chain link ${link + 1}, since an Ogg Opus link holds one Opus stream`, SPEC_OPUS_FILE, page.offset + 5, 1, 'flags'));
+          page.issues.push(issue('warning', `BOS page while stream 0x${hexN(openSame.serial)} has not ended (no EOS page): read as the start of chain link ${link + 1}, since an Ogg ${s.codec} link holds one ${s.codec} stream`, onePerLink, page.offset + 5, 1, 'flags'));
         } else if (sawDataInLink) {
           page.issues.push(issue('warning', 'BOS page after data pages: all BOS pages of multiplexed streams must come first', SPEC_MUX, page.offset + 5, 1, 'flags'));
         }
@@ -335,7 +333,7 @@ function addPiece(packet, page, offset, length) {
   packet.length += length;
 }
 
-const HEADER_PACKETS = 3;   // Opus has 2 header packets, Vorbis 3
+const HEADER_PACKETS = 3;   // header packets get a kind from HEADER_KINDS (Opus has 2, Vorbis 3)
 
 function finishPacket(bytes, s, packet) {
   if (packet.index < HEADER_PACKETS) packet.kind = headerPacketKind(packetHead(bytes, packet, 8));

@@ -44,9 +44,9 @@ function streamSummary(tl, s) {
     serial: s.serial, codec: s.codec, media: codec?.media ?? null, link: s.link,
     pages: s.pages.length, packets: s.packets.length, audioPackets: 0, bytes,
     duration, bitrate: duration > 0 ? (bytes * 8) / duration : null, peakBitrate: null,
-    channels: null, rate: null, vendor: null, comments: [],
-    opus: null, vorbis: null, flac: null, theora: null, speex: null,
+    channels: null, rate: null, vendor: null, comments: [], rows: [], mix: null,
   };
+  if (codec) out[codec.key] = null;   // the codec's detail record, under its key (s.opus, s.flac, ...)
   const d = codec?.describe(s);
   if (d) {
     out.audioPackets = d.audioPackets;
@@ -55,6 +55,8 @@ function streamSummary(tl, s) {
     out.channels = d.channels;
     out.rate = d.rate;
     out[codec.key] = d.detail;
+    out.rows = d.rows ?? [];
+    out.mix = d.mix ?? null;
   }
   if (duration > 0) out.peakBitrate = peakBitrate(tl, s);
   return out;
