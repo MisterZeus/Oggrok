@@ -10,10 +10,41 @@ Pick an Ogg file from your disk, or drop it on the page, to see what is inside i
 
 The page has a structure tree beside a hex dump, and the two are linked. Selecting a node in the tree highlights its bytes, and clicking a byte selects the smallest node that contains it. A details pane shows the selected node, including bit fields broken down bit by bit.
 
+```mermaid
+flowchart LR
+    tree["Structure tree"] -- "select a node:<br/>highlight its bytes" --> hex["Hex dump"]
+    hex -- "click a byte:<br/>select the smallest node holding it" --> tree
+    tree -- "selected node" --> details["Details pane<br/>fields, bits, problems, summary"]
+    player["Audio player"] -. "follows the page being played" .-> tree
+    player -.-> hex
+```
+
 The tree has two views of the same bytes:
 
 - **Logical streams:** each stream with its packets, decoded by its codec.
 - **Ogg pages:** each page with its header fields, segment table and the pieces of packets it carries.
+
+```mermaid
+flowchart TB
+    file["Ogg file"] --> link["Chain links<br/>played one after another"]
+    link --> stream["Logical streams<br/>one per serial number, e.g. Opus audio + Theora video"]
+
+    subgraph streams ["Logical streams view"]
+        direction TB
+        packet["Packets<br/>header packets, then audio or video"] --> fields["Codec fields<br/>OpusHead, TOC byte, FLAC frame header…"]
+    end
+
+    subgraph pages ["Ogg pages view"]
+        direction TB
+        page["Ogg pages"] --> header["Header fields<br/>granule, serial, sequence, CRC"]
+        page --> segs["Segment table"]
+        page --> pieces["Packet pieces"]
+    end
+
+    stream --> packet
+    stream --> page
+    pieces -. "reassembled into" .-> packet
+```
 
 What Oggrok decodes for each codec:
 
@@ -52,6 +83,38 @@ Then open <http://localhost:8000/>. The tests run at <http://localhost:8000/test
 - [IMPLEMENTATION.md](IMPLEMENTATION.md) has the design decisions, the roadmap and the open questions.
 - [CLAUDE.md](CLAUDE.md) describes the code layout, the conventions and how the test files are made.
 - [RFCs/](RFCs/) holds local copies of the Ogg, Opus, FLAC, Vorbis, Theora and Speex specifications.
+
+How the modules in `assets/js/` fit together. The parser modules have no DOM code, and `engine.js` is loaded with `import()` so the page is usable before the codec code arrives:
+
+```mermaid
+flowchart TB
+    main["main.js<br/>file list, selection, wiring"]
+    ui["ui/<br/>tree, hexview, details, player, search, splitters"]
+    persist["persist.js<br/>reopen on reload"]
+    engine["engine.js"]
+    ogg["ogg.js<br/>pages, packets, streams, chain links, resync"]
+    codecs["codecs.js<br/>codec registry"]
+    opus["opus.js"]
+    vorbis["vorbis.js"]
+    flac["flac.js"]
+    theora["theora.js"]
+    speex["speex.js"]
+    shared["comments.js, granule.js, packet.js"]
+    timeline["timeline.js<br/>page and packet times"]
+    summary["summary.js + ui/summary.js"]
+
+    main --> ui
+    main --> persist
+    main -- "import() when idle<br/>or when a file is opened" --> engine
+    engine --> ogg
+    engine --> timeline
+    engine --> summary
+    ogg --> codecs
+    timeline --> codecs
+    summary --> codecs
+    codecs --> opus & vorbis & flac & theora & speex
+    opus & vorbis & flac & theora & speex --> shared
+```
 
 Pushing to `master` publishes the site through GitHub Pages.
 
