@@ -394,7 +394,7 @@ export function parseOpusTags(d, map) {
  * audio packet, and checks header placement and granule positions. Records issues on the
  * stream, its pages and its packets, and sets `s.opus`.
  */
-export function analyzeOpus(bytes, s) {
+export function* analyzeOpus(bytes, s) {
   const pk = s.packets;
   // `mix` counts audio packets by the TOC of their first Opus packet (for the summary);
   // `pageSamples` holds, per page of the stream, the samples of the audio packets that complete on it.
@@ -445,6 +445,7 @@ export function analyzeOpus(bytes, s) {
   const unknown = new Uint8Array(n);
   const streams = opus.head && opus.head.streams > 0 ? opus.head.streams : 1;
   for (let i = opus.audioStart; i < pk.length; i++) {
+    if (i % 256 === 0) yield i / pk.length;   // progress for parseOggAsync (D58)
     const p = pk[i];
     p.kind = null;
     const at = p.lastPage.streamIndex;

@@ -515,7 +515,7 @@ function packetHead2(bytes, p) {
  * metadata block, page placement and granules, and the header and CRCs of every audio
  * frame. Sets `s.flac`.
  */
-export function analyzeFlac(bytes, s) {
+export function* analyzeFlac(bytes, s) {
   const pk = s.packets;
   const f = {
     info: null, audioStart: 0, blocks: {}, vendor: null, comments: [], pictures: [],
@@ -588,6 +588,7 @@ export function analyzeFlac(bytes, s) {
   let prevRate = info?.rate, prevCh = info?.channels, prevDepth = info?.bps;
   let anyUnknown = false;
   for (let k = i; k < pk.length; k++) {
+    if (k % 256 === 0) yield k / pk.length;   // progress for parseOggAsync (D58)
     const p = pk[k];
     p.kind = null;
     const pageAt = p.lastPage.streamIndex;

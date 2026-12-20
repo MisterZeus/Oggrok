@@ -62,6 +62,8 @@
 				accept=".opus,.ogg,.oga,.ogv,.ogx,.spx,audio/ogg,audio/opus,video/ogg,application/ogg">
 			<span class="muted">or drop files anywhere on this page.</span>
 			<span id="busy" class="busy" role="status"></span>
+			<progress id="parseProgress" class="parse-progress" max="100" value="0"
+				aria-label="Parsing progress" hidden></progress>
 			<a class="source-link" href="https://github.com/MisterZeus/Oggrok"><svg
 					aria-hidden="true" focusable="false" viewBox="0 0 16 16"
 					width="16" height="16"><path fill="currentColor"
