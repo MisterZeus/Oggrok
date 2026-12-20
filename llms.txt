@@ -1,0 +1,22 @@
+# Oggrok
+
+> Oggrok is a free, in-browser file analyser for Ogg files: Opus, Vorbis, FLAC, Theora and Speex. Pick or drop an Ogg file to see what is inside it. It runs entirely in the browser; the file is never uploaded.
+
+Oggrok shows a structure tree beside a hex dump, and the two are linked: selecting a node highlights its bytes, and clicking a byte selects the smallest node that contains it. A details pane shows the selected node, including bit fields broken down bit by bit. The tree has two views of the same bytes: logical streams (each stream's packets, decoded by codec) and Ogg pages (header fields, segment table and packet pieces). Oggrok decodes container and codec headers; it does not decode the audio or video itself.
+
+What it decodes per codec:
+
+- Opus: OpusHead (channel mapping families 0, 1, 2, 3 and 255) and OpusTags; each packet's TOC byte, frame count and frame lengths.
+- Vorbis: identification and comment headers; codebook count from the setup header; packet type.
+- FLAC: mapping header and every metadata block type, including pictures and cue sheets; frame headers, with both CRCs checked.
+- Theora: identification and comment headers; frame type (keyframe or not) and quality index.
+- Speex: header and comments; each frame's mode, including in-band messages.
+
+## Links
+
+- [Oggrok](https://greeky.org/Oggrok/): The analyser itself.
+- [Source code](https://github.com/MisterZeus/Oggrok): GitHub repository, with a fuller README.
+
+## Optional
+
+- [Greeky's other tools](https://greeky.org/llms.txt)
