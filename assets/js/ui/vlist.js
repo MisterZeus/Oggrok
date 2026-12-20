@@ -11,12 +11,13 @@ const MAX_PX = 8_000_000;
 export class VirtualList {
   /**
    * @param {HTMLElement} el scroll container
-   * @param {{rowHeight: number, renderRows: (first: number, last: number) => string}} opts
+   * @param {{rowHeight: number, renderRows: (first: number, last: number) => string, afterRender?: (rows: HTMLElement) => void}} opts
    */
-  constructor(el, { rowHeight, renderRows }) {
+  constructor(el, { rowHeight, renderRows, afterRender }) {
     this.el = el;
     this.rowHeight = rowHeight;
     this.renderRows = renderRows;
+    this.afterRender = afterRender;
     this.count = 0;
     this.frame = 0;
     el.classList.add('vlist');
@@ -93,5 +94,6 @@ export class VirtualList {
     const last = Math.min(this.count, first + Math.ceil(this.visibleRows()) + 2);
     this.rows.style.transform = `translateY(${-(top - first) * this.rowHeight}px)`;
     this.rows.innerHTML = this.count ? this.renderRows(first, last) : '';
+    this.afterRender?.(this.rows);
   }
 }

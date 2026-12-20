@@ -281,7 +281,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select:
   font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 3px;
 }
 .searchbar input[type="search"] { width: 16em; min-width: 6em; flex: 0 1 auto; padding: 0.1em 0.4em; font-family: var(--mono); }
-.searchbar input[type="search"]:focus { outline: none; border-color: var(--accent); }
+.searchbar input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .searchbar button { padding: 0 0.5em; cursor: pointer; }
 .searchbar button:hover { border-color: var(--accent); }
 .search-case { color: var(--muted); white-space: nowrap; cursor: pointer; }
