@@ -13,6 +13,10 @@ import { SearchBar } from './ui/search.js';
 import { initSplitters } from './ui/splitters.js';
 
 const SNIFF_BYTES = 64 * 1024;
+// Files above this are parsed in slices of about 200 ms, with a progress bar, so the page stays responsive (D58).
+// Smaller files parse in one go, in well under a second.
+const SLICED_PARSE_BYTES = 50 * 1024 * 1024;
+const PARSE_SLICE_MS = 200;
 
 const $ = id => document.getElementById(id);
 
@@ -230,15 +234,27 @@ async function openFile(entry) {
   const token = ++openToken;
   state.current = entry;
   renderFileList();
+  showProgress(null);   // a cancelled parse of another file leaves its bar behind
   setBusy(`Reading ${entry.file.name}…`);
   try {
     const bytes = new Uint8Array(await entry.file.arrayBuffer());
     if (token !== openToken) return;
     setBusy(`Parsing ${fmtInt(bytes.length)} bytes…`);
-    await new Promise(r => setTimeout(r, 0));   // let the status paint before the (synchronous) parse
+    await new Promise(r => setTimeout(r, 0));   // let the status paint before the parse starts
     const t0 = performance.now();
-    const result = engine.parseOgg(bytes, entry.file.name);
-    if (token !== openToken) return;
+    let result;
+    if (bytes.length > SLICED_PARSE_BYTES) {
+      showProgress(0);
+      // Opening another file meanwhile cancels this parse (it resolves to null).
+      result = await engine.parseOggAsync(bytes, entry.file.name, {
+        sliceMs: PARSE_SLICE_MS,
+        onProgress: fraction => { if (token === openToken) showProgress(fraction); },
+        isCancelled: () => token !== openToken,
+      });
+    } else {
+      result = engine.parseOgg(bytes, entry.file.name);
+    }
+    if (token !== openToken || !result) return;
     state.result = result;
     state.timeline = engine.buildTimeline(result);
     state.summary = engine.summarize(result, state.timeline);
@@ -258,7 +274,7 @@ async function openFile(entry) {
     renderFileList();
     showResult(null, null);
   } finally {
-    if (token === openToken) setBusy('');
+    if (token === openToken) { setBusy(''); showProgress(null); }
   }
 }
 
@@ -344,6 +360,14 @@ function selectAt(offset, length, source) {
 // #busy is a status region: it stays in the page (empty when idle) so changes are announced.
 function setBusy(text) {
   $('busy').textContent = text;
+}
+
+/** Shows the parse progress bar at `fraction` (0 to 1), or hides it for null. It is not a live region, so the
+ * frequent updates are not announced; screen readers can still read its value. */
+function showProgress(fraction) {
+  const bar = $('parseProgress');
+  bar.hidden = fraction === null;
+  if (fraction !== null) bar.value = Math.round(fraction * 100);
 }
 
 // ---------------------------------------------------------------- input

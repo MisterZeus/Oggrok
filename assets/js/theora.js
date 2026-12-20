@@ -193,7 +193,7 @@ export function theoraFrames(id, g) {
  * Checks an Ogg Theora stream once, at parse time: the headers, their placement, the frame
  * header of each video packet, and the keyframe/offset granule positions. Sets `s.theora`.
  */
-export function analyzeTheora(bytes, s) {
+export function* analyzeTheora(bytes, s) {
   const pk = s.packets;
   const t = {
     id: null, vendor: null, comments: [], audioStart: 0, lastGranule: null, startFrames: 0n,
@@ -244,6 +244,7 @@ export function analyzeTheora(bytes, s) {
   const maxSince = t.id ? 2 ** t.id.kfgshift - 1 : Infinity;
   let frame = 0, key = 0, overflow = false;
   for (let k = i; k < pk.length; k++) {
+    if (k % 256 === 0) yield k / pk.length;   // progress for parseOggAsync (D58)
     const p = pk[k];
     p.kind = null;
     const pageAt = p.lastPage.streamIndex;

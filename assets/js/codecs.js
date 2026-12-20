@@ -6,7 +6,8 @@
 // A layer has:
 //   media                      'audio' or 'video'
 //   key                        the stream property holding the codec record (s.opus, s.flac, ...)
-//   analyze(bytes, s)          checks the stream once; sets s[key]
+//   analyze(bytes, s)          checks the stream once; sets s[key]. A generator that yields its progress
+//                              through the stream's packets (0 to 1) now and then, for parseOggAsync (D58)
 //   children(bytes, s, p)      a packet's codec nodes (built lazily)
 //   summary(bytes, s, p)       short packet description for its tree label ('' if none)
 //   streamSummary(s)           short stream description for its tree label
