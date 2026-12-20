@@ -196,7 +196,7 @@ const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
  * Checks an Ogg Speex stream once, at parse time: the header, comment and extra headers,
  * header granules, the frames of each audio packet, and granule continuity. Sets `s.speex`.
  */
-export function analyzeSpeex(bytes, s) {
+export function* analyzeSpeex(bytes, s) {
   const pk = s.packets;
   const x = {
     head: null, vendor: null, comments: [], audioStart: 0, lastGranule: null, startGranule: 0n,
@@ -236,6 +236,7 @@ export function analyzeSpeex(bytes, s) {
   const unknown = new Uint8Array(n);
   x.pageSamples = pageSamples;
   for (let k = i; k < pk.length; k++) {
+    if (k % 256 === 0) yield k / pk.length;   // progress for parseOggAsync (D58)
     const p = pk[k];
     p.kind = null;
     const pageAt = p.lastPage.streamIndex;

@@ -141,10 +141,57 @@ export function sniff(bytes) {
 
 /** Parses a whole file. Never throws on bad data: problems become issues. */
 export function parseOgg(bytes, name = 'file') {
-  const { pages, junk } = scanPages(bytes)
-  const streams = assembleStreams(bytes, pages)
-  for (const s of streams) CODECS[s.codec]?.analyze(bytes, s)
-  const root = buildTree(bytes, name, pages, junk, streams)
+  const steps = parseSteps(bytes, name)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
+// D58: for big files, main.js parses in slices so the page stays responsive and shows progress.
+const YIELD_EVERY_PAGES = 256
+
+// Where each stage sits in the overall progress (0 to 1), from timings on 87–106 MB files.
+const STAGES = { scan: [0, 0.45], assemble: [0.45, 0.6], analyze: [0.6, 0.85], tree: [0.85, 1] }
+const progressAt = (stage, fraction) => STAGES[stage][0] + (STAGES[stage][1] - STAGES[stage][0]) * Math.min(1, fraction)
+
+/** Lets the browser run (paint, input) between slices. MessageChannel is not throttled in background tabs, as setTimeout is. */
+function yieldToBrowser() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield()
+  return new Promise(resolve => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => { port1.close(); resolve() }
+    port2.postMessage(null)
+  })
+}
+
+/**
+ * parseOgg in slices: the work runs until `sliceMs` has passed, then calls `onProgress(fraction)` and gives the
+ * browser a turn. Resolves to the same result as parseOgg, or to null if `isCancelled()` becomes true.
+ */
+export async function parseOggAsync(bytes, name = 'file', { onProgress = () => {}, isCancelled = () => false, sliceMs = 200 } = {}) {
+  const steps = parseSteps(bytes, name)
+  let sliceStart = performance.now()
+  for (;;) {
+    const step = steps.next()
+    if (step.done) { onProgress(1); return step.value }
+    if (performance.now() - sliceStart < sliceMs) continue
+    onProgress(step.value)
+    await yieldToBrowser()
+    if (isCancelled()) { steps.return(); return null }
+    sliceStart = performance.now()
+  }
+}
+
+/** The parse as a generator: it yields its progress (0 to 1) every so often, and returns parseOgg's result. */
+function* parseSteps(bytes, name) {
+  const { pages, junk } = yield* scanPages(bytes)
+  const streams = yield* assembleStreams(bytes, pages)
+  for (let i = 0; i < streams.length; i++) {
+    const checks = CODECS[streams[i].codec]?.analyze(bytes, streams[i])
+    if (checks) for (const done of checks) yield progressAt('analyze', (i + done) / streams.length)
+    yield progressAt('analyze', (i + 1) / streams.length)
+  }
+  const root = yield* buildTree(bytes, name, pages, junk, streams)
 
   const issues = [
     ...pages.flatMap(p => p.issues),
@@ -157,7 +204,7 @@ export function parseOgg(bytes, name = 'file') {
 
 // ---------------------------------------------------------------- page scan
 
-function scanPages(bytes) {
+function* scanPages(bytes) {
   const pages = []
   const junk = []
   let pos = 0
@@ -208,6 +255,7 @@ function scanPages(bytes) {
     page.index = pages.length
     pages.push(page)
     pos += page.length
+    if (pages.length % YIELD_EVERY_PAGES === 0) yield progressAt('scan', pos / bytes.length)
   }
   return { pages, junk }
 }
@@ -223,7 +271,7 @@ function newStream(serial, link, page, bytes) {
   }
 }
 
-function assembleStreams(bytes, pages) {
+function* assembleStreams(bytes, pages) {
   const streams = []
   const active = new Map()   // serial → stream with BOS seen and no EOS yet
   const ended = new Map()    // serial → stream that has seen EOS
@@ -231,6 +279,7 @@ function assembleStreams(bytes, pages) {
   let sawDataInLink = false
 
   for (const page of pages) {
+    if (page.index % YIELD_EVERY_PAGES === 0) yield progressAt('assemble', page.index / pages.length)
     const bos = page.flags & FLAG_BOS, eos = page.flags & FLAG_EOS, cont = page.flags & FLAG_CONTINUED
     let s = active.get(page.serial)
 
@@ -415,7 +464,7 @@ function flagNames(flags) {
 
 function fieldIssues(page, field) { return page.issues.filter(x => x.field === field) }
 
-function buildTree(bytes, name, pages, junk, streams) {
+function* buildTree(bytes, name, pages, junk, streams) {
   const multiplexed = new Set(pages.map(p => p.serial)).size > 1
   const chained = streams.some(s => s.link > 0)
 
@@ -426,6 +475,7 @@ function buildTree(bytes, name, pages, junk, streams) {
   const streamsNode = addChild(root, makeNode('streams', `Logical streams (${streams.length})`, rangesOfStreams(streams), { expanded: streams.length < 9 }))
   let parent = streamsNode
   let streamsCounts = { error: 0, warning: 0, info: 0 }
+  let built = 0
   for (const s of streams) {
     if (chained && (parent === streamsNode || parent.link !== s.link)) {
       const inLink = streams.filter(x => x.link === s.link)
@@ -450,6 +500,7 @@ function buildTree(bytes, name, pages, junk, streams) {
     addChild(parent, sn)
     if (parent !== streamsNode) parent.issueCounts = addCounts({ ...parent.issueCounts }, sn.issueCounts)
     streamsCounts = addCounts(streamsCounts, sn.issueCounts)
+    yield progressAt('tree', ++built / streams.length)
   }
   streamsNode.issueCounts = streamsCounts
 
