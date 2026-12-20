@@ -179,7 +179,7 @@ const EXPECTED = ['Vorbis ID header', 'Vorbis comment header', 'Vorbis setup hea
  * Checks a Vorbis logical stream once, at parse time: the three header packets, their
  * placement on pages, and the packet type bit of audio packets. Sets `s.vorbis`.
  */
-export function analyzeVorbis(bytes, s) {
+export function* analyzeVorbis(bytes, s) {
   const pk = s.packets;
   const v = {
     id: null, vendor: null, comments: [], codebooks: 0, audioStart: 0, lastGranule: null,
@@ -212,6 +212,7 @@ export function analyzeVorbis(bytes, s) {
   const headerEnd = pk[i - 1].lastPage.streamIndex;
 
   for (let k = i; k < pk.length; k++) {
+    if (k % 256 === 0) yield k / pk.length;   // progress for parseOggAsync (D58)
     const p = pk[k];
     p.kind = null;
     if (p.length && (bytes[p.ranges[0][0]] & 1)) {

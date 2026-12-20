@@ -7,6 +7,7 @@ import './more-codecs.test.js';
 import './abbr.test.js';
 import './features.test.js';
 import './samples.test.js';
+import './progress.test.js';
 
 async function fixture(path) {
   const res = await fetch(path);

@@ -84,6 +84,7 @@ abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cur
 .btn:hover { background: rgba(95, 179, 255, 0.12); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .busy { margin-left: auto; color: var(--warning); }
+.parse-progress { width: 8em; height: 0.8em; accent-color: var(--accent); }
 
 /* ---------------------------------------------------------------- layout */
 
