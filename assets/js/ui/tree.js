@@ -40,7 +40,12 @@ export class TreeView {
     this.selected = null;
     this.filter = new Set(); // severities to show; empty shows every node
     this.playingOffset = -1; // file offset of the page at the audio play position
-    this.list = new VirtualList(el, { rowHeight: ROW_HEIGHT, renderRows: (a, b) => this.renderRows(a, b) });
+    this.list = new VirtualList(el, {
+      rowHeight: ROW_HEIGHT,
+      renderRows: (a, b) => this.renderRows(a, b),
+      // The indent is set through the CSSOM, not a style attribute, so the CSP needs no 'unsafe-inline' styles (D57).
+      afterRender: rows => { for (const row of rows.children) row.style.paddingLeft = `${4 + Number(row.dataset.depth) * INDENT}px`; },
+    });
     // ARIA tree: the container keeps focus and points at the selected row (D53).
     el.setAttribute('role', 'tree');
     el.setAttribute('aria-label', 'Structure');
@@ -227,7 +232,7 @@ export class TreeView {
         + ` aria-selected="${selected}"${open === null ? '' : ` aria-expanded="${open}"`}`;
       // Colour-only cues (issue colour, play bar) get hidden text too.
       const said = (sev ? ` (${SEV_WORD[sev]})` : '') + (playing ? ' (playing)' : '');
-      html += `<div class="trow${selected ? ' selected' : ''}${playing ? ' playing' : ''}" ${aria} data-i="${i}" style="padding-left:${4 + depth * INDENT}px"${playing ? ' title="Playing"' : ''}>`
+      html += `<div class="trow${selected ? ' selected' : ''}${playing ? ' playing' : ''}" ${aria} data-i="${i}" data-depth="${depth}"${playing ? ' title="Playing"' : ''}>`
         + `<span class="tw" aria-hidden="true">${twisty}</span><span class="lbl t-${node.type}${sev ? ' sev-' + sev : ''}">${nodeTextHtml(node, node.label)}</span>${value}`
         + `${said ? `<span class="vh">${said}</span>` : ''}${badge}</div>`;
     }

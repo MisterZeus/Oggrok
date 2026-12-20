@@ -10,10 +10,13 @@
 		<meta http-equiv="Content-Security-Policy" content="
 		media-src 'self' data: blob:;
 		script-src 'self' https://gc.zgo.at;
-		style-src 'self' 'unsafe-inline';
+		style-src 'self';
 		img-src 'self' https://greeky.goatcounter.com;
 		connect-src 'self' greeky.report-uri.com https://greeky.goatcounter.com;
 		default-src 'self';
+		object-src 'none';
+		base-uri 'none';
+		form-action 'none';
 		upgrade-insecure-requests">
 		<script type="text/json" id="csp-report-uri">
 	{"keys" : ["blockedURI", "columnNumber", "disposition", "documentURI", "effectiveDirective", "lineNumber", "originalPolicy", "referrer", "sample", "sourceFile", "statusCode", "violatedDirective"],
