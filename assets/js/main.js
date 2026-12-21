@@ -11,6 +11,7 @@ import { formatTime } from './search.js';
 import { PlayerSync } from './ui/player.js';
 import { SearchBar } from './ui/search.js';
 import { initSplitters } from './ui/splitters.js';
+import { initAbbrTips } from './ui/abbr-tips.js';
 
 const SNIFF_BYTES = 64 * 1024;
 // Files above this are parsed in slices of about 200 ms, with a progress bar, so the page stays responsive (D58).
@@ -67,6 +68,8 @@ function prefetchEngine() {
 }
 
 initSplitters(document.querySelector('.layout'));
+// Touch screens have no hover, so tapping an <abbr> shows its expansion (D59).
+initAbbrTips({ focusable: 'h1 abbr' });
 
 const hex = new HexView($('hex'), {
   widthSelect: $('hexWidth'),

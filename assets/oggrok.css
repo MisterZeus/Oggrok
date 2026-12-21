@@ -69,6 +69,14 @@ code { font-family: var(--mono); }
 .topbar h1 { margin: 0; font-size: 1.4em; font-family: var(--mono); }
 /* Acronyms (D24): dotted underline, expansion on hover. */
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+/* Expansion pop-up for tapped abbreviations (ui/abbr-tips.js, D59). */
+.abbr-tip {
+  position: fixed; z-index: 20; max-width: min(22rem, calc(100vw - 16px));
+  padding: 0.45em 0.7em; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel-2); color: var(--text); font-size: 0.9em; line-height: 1.4;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+abbr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tagline { color: var(--muted); }
 .source-link { display: inline-flex; align-items: center; gap: 0.4em; align-self: center; white-space: nowrap; }
 .btn {
