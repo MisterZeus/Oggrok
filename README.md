@@ -120,4 +120,6 @@ Pushing to `master` publishes the site through GitHub Pages.
 
 ## Licence
 
-[GNU General Public License v3.0](LICENSE).
+[Mozilla Public License 2.0](LICENSE). This does not cover the
+specifications in `RFCs/` or the Opus test vectors (`tests/vectors/testvector*.opus`),
+which belong to their authors and keep their own terms.
