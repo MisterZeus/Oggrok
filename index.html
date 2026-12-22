@@ -7,6 +7,16 @@
 		<title>Oggrok, an Ogg file analyser</title>
 		<meta name="description"
 			content="Oggrok, an in-browser analyser for Ogg files: Opus, Vorbis, FLAC, Theora and Speex.">
+		<link rel="canonical" href="https://greeky.org/Oggrok/">
+		<meta property="og:type" content="website">
+		<meta property="og:url" content="https://greeky.org/Oggrok/">
+		<meta property="og:title" content="Oggrok, an Ogg file analyser">
+		<meta property="og:description" content="Oggrok, an in-browser analyser for Ogg files: Opus, Vorbis, FLAC, Theora and Speex.">
+		<meta property="og:image" content="https://greeky.org/images/oggrok.png">
+		<meta property="og:image:width" content="1100">
+		<meta property="og:image:height" content="680">
+		<meta property="og:image:alt" content="Oggrok showing the structure and bytes of an Opus file">
+		<meta name="twitter:card" content="summary_large_image">
 		<meta http-equiv="Content-Security-Policy" content="
 		media-src 'self' data: blob:;
 		script-src 'self' https://gc.zgo.at;
@@ -190,7 +200,8 @@
 			<div class="col col-right">
 				<section class="pane details" aria-label="Details">
 					<h2>Details</h2>
-					<div id="details"></div>
+					<div id="details" tabindex="0" role="group"
+						aria-label="Details of the selected node"></div>
 				</section>
 
 				<div class="splitter split-h" data-split="details"
