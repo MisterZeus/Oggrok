@@ -17,6 +17,8 @@
 		<meta property="og:image:height" content="680">
 		<meta property="og:image:alt" content="Oggrok showing the structure and bytes of an Opus file">
 		<meta name="twitter:card" content="summary_large_image">
+		<!-- Before the policy: Chrome requests nothing below it until csp-report.js has run. -->
+		<link href="./assets/oggrok.css" rel="stylesheet">
 		<meta http-equiv="Content-Security-Policy" content="
 		media-src 'self' data: blob:;
 		script-src 'self' https://gc.zgo.at;
@@ -33,7 +35,6 @@
 	"reportUri" : "https://greeky.report-uri.com/r/d/csp/enforce"}
 	</script>
 		<script src="./assets/js/csp-report.js"></script>
-		<link href="./assets/oggrok.css" rel="stylesheet">
 		<link href="./assets/apple-touch-icon.png" rel="apple-touch-icon"
 			sizes="180x180">
 		<link href="./assets/favicon-32x32.png" rel="icon" type="image/png"
@@ -44,6 +45,21 @@
 		<link href="site.webmanifest" rel="manifest">
 		<meta name="theme-color" content="#1b1e25">
 		<script type="module" src="./assets/js/main.js"></script>
+		<!-- Every module, so they load together, not in stages. Low priority: first paint comes first. -->
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/abbr.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/bytes.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/main.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/node.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/persist.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/search.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/abbr-tips.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/details.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/hexview.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/player.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/search.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/splitters.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/tree.js">
+		<link rel="modulepreload" fetchpriority="low" href="./assets/js/ui/vlist.js">
 		<script data-goatcounter="https://greeky.goatcounter.com/count" async
 			src="https://gc.zgo.at/count.v5.js"
 			integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"
